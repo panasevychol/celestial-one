@@ -35,9 +35,9 @@ Input → input trim + HPF
       → Output
 ```
 
-- **Oversampling:** 4x around the nonlinear part (gain stages + power stage).
-- **Tone stack:** closed-form transfer function of a classic passive 3-knob tone stack (Yeh & Smith), bilinear transform. Cheap and sounds right.
-- **Cab:** a handful of biquads (low cut, low-mid resonance, upper-mid peak, steep high cut). No IR, so no IR licensing issue. A real IR can come later.
+- **Oversampling:** 4x around the nonlinear part (preamp, tone stack, power stage): two linear-phase half-band FIR stages. Latency 35 samples, reported to the host. Worst-case aliasing about −57 dB (max gain, treble, presence, 4.3 kHz sine, cab on).
+- **Tone stack:** our own passive 3-knob circuit (values in `ToneStack.h`). Its 3rd-order transfer function was derived symbolically from nodal analysis (Yeh & Smith's approach) and is checked in the tests against a nodal solve of the circuit; bilinear transform. Bass uses an audio taper.
+- **Cab:** six biquads (65 Hz low cut, 110 Hz resonance, mild 450 Hz dip, 2.2 kHz peak, steep cut above ~5 kHz). No IR, so no IR licensing issue. A real IR can come later.
 - **Input level assumption:** 0 dBFS ≈ a hot humbucker's peak. Documented, adjustable later with an input trim.
 - **Switches** (`CAB`) crossfade over a few ms, no clicks.
 
@@ -86,8 +86,8 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 
 **v0.1**
 1. ✅ **Skeleton:** iPlug2 project with a pass-through + gain plugin. Builds locally on macOS; CI produces zipped Windows VST3 and macOS VST3/AU. *(De-risks the toolchain first.)*
-2. **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. Tune by ear.
-3. **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch.
+2. ✅ **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. First voicing done by measurement; **tuning by ear is ongoing** (constants in `AmpProcessor.cpp`, namespace `voicing`).
+3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
 4. **Release:** tests + pluginval green, name/trademark check, README, tag `v0.1.0`.
 
 **Later (in rough order)**

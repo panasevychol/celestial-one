@@ -1,15 +1,34 @@
 #pragma once
 
 // Celestial One amp DSP. Framework-independent: no iPlug2, no allocations in process().
-// Step 1 (skeleton): pass-through with a smoothed output level.
+//
+// Signal chain (docs/PROJECT.md §3):
+//   input → [4x oversampled: preamp (3 triode-like stages) → tone stack → power amp with sag
+//   and presence → output transformer] → cabinet (bypassable) → output level
 
+#include "celestial/Filters.h"
+#include "celestial/Oversampler.h"
+#include "celestial/Shaper.h"
 #include "celestial/Smoother.h"
+#include "celestial/ToneStack.h"
+
+#include <array>
+#include <cmath>
 
 namespace celestial {
 
 struct AmpParams
 {
+  // Knobs, 0..1 (the UI shows 0..10).
+  float gain = 0.6f;
+  float bass = 0.5f;
+  float mid = 0.6f;
+  float treble = 0.6f;
+  float presence = 0.5f;
+  float master = 0.5f;
+
   float outputDb = 0.0f; // Output level, dB
+  bool cabEnabled = true;
 };
 
 class AmpProcessor
@@ -17,6 +36,9 @@ class AmpProcessor
 public:
   static constexpr float kMinOutputDb = -60.0f;
   static constexpr float kMaxOutputDb = 12.0f;
+
+  // Processing latency in samples at the host rate (from the oversampling filters).
+  static constexpr int kLatencySamples = Oversampler4x::kLatency;
 
   // Call before processing and whenever the sample rate changes. Not real-time safe.
   void prepare(double sampleRate);
@@ -28,11 +50,76 @@ public:
   void setParams(const AmpParams& params);
 
   // Mono in, mono out. `in` and `out` may point to the same buffer. Real-time safe.
+  // Output does not depend on how the signal is split into blocks.
   void process(const float* in, float* out, int numSamples);
 
 private:
+  static constexpr int kChunk = 8; // base-rate samples between control-rate updates (tone stack needs it this often to stay click-free)
+  static constexpr int kOs = Oversampler4x::kFactor;
+
+  // Knob value smoothed at control rate (once per chunk).
+  struct ControlSmoother
+  {
+    float value = 0.f;
+    float coeff = 0.f;
+    void prepare(double chunkRate, double timeMs) { coeff = float(std::exp(-1.0 / (chunkRate * timeMs * 0.001))); }
+    float step(float target) { return value = target + coeff * (value - target); }
+  };
+
+  struct Preamp
+  {
+    OnePole inputHp;
+    Biquad bright, midPush;
+    TriodeShaper shaper1, shaper2, shaper3;
+    OnePole couple1, couple2, couple3; // coupling-cap high-passes (also remove shaper DC)
+    OnePole miller1, miller2, miller3; // stage bandwidth low-passes
+    void prepare(double fs);
+    void reset();
+    double process(double x, double gainLin);
+  };
+
+  struct PowerAmp
+  {
+    Biquad presence, depth;
+    TriodeShaper shaper;
+    EnvelopeFollower sagEnv;
+    double sag = 0.0;
+    OnePole dcBlock, transformerHp, transformerLp;
+    void prepare(double fs);
+    void reset();
+    double process(double x, double masterLin);
+  };
+
+  struct Cabinet
+  {
+    std::array<Biquad, 6> sections;
+    void prepare(double fs);
+    void reset();
+    double process(double x);
+  };
+
+  void updateControls(); // once per chunk
+  void processChunk(const float* in, float* out, int n);
+
+  double mSampleRate = 48000.0;
   AmpParams mParams;
+
+  Oversampler4x mOversampler;
+  Preamp mPreamp;
+  ToneStack mToneStack;
+  PowerAmp mPowerAmp;
+  Cabinet mCabinet;
+
+  ControlSmoother mGain, mBass, mMid, mTreble, mPresence, mMaster;
+  float mGainLinStart = 0.f, mGainLinEnd = 0.f;
+  float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
+  int mPhase = 0; // position inside the current chunk
+
   Smoother mOutputGain;
+  Smoother mCabMix;
+
+  std::array<double, kChunk * kOs> mOsBuffer{};
+  std::array<float, kChunk> mBaseBuffer{};
 };
 
 } // namespace celestial

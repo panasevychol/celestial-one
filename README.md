@@ -2,7 +2,7 @@
 
 A free, open-source guitar amp plugin: one amp head and a built-in cabinet. VST3 for Windows and macOS, plus Audio Unit on macOS.
 
-> **Status:** early skeleton. The plugin currently passes audio through with an `Output` level control. The amp sound comes next (see [docs/PROJECT.md](docs/PROJECT.md)).
+> **Status:** first playable version (DSP v1): Gain, Bass, Mid, Treble, Presence, Master, Output and a Cab switch, with a basic UI. Not released yet (see [docs/PROJECT.md](docs/PROJECT.md)).
 
 ## Download
 
@@ -44,10 +44,11 @@ cmake --build build --config Release
 
 ```bash
 ctest --test-dir build -C Release --output-on-failure
-build/tools/render/celestial-render in.wav out.wav --output -6
+build/tools/render/celestial-render in.wav out.wav --gain 7 --mid 8 --cab on
+build/tools/render/celestial-render --make-di di.wav   # synthetic guitar DI for quick tests
 ```
 
-`celestial-render` runs a WAV file through the amp DSP offline, without a DAW.
+`celestial-render` runs a WAV file through the amp DSP offline, without a DAW. Knobs use the 0..10 scale; it also prints the peak level and CPU load.
 
 ### Git hooks
 

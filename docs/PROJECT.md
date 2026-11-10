@@ -66,10 +66,11 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 ## 6. Development and CI
 
 - Development happens on **macOS**: local builds install straight into `~/Library/Audio/Plug-Ins/` for testing in a DAW, plus `tools/render` for quick listening.
-- **CI builds both platforms** on every push:
+- **CI jobs** (each produces a zip artifact):
   - `windows-latest`: build VST3 → **pluginval** → zip
   - `macos-latest`: build universal VST3 + AU → ad-hoc sign → **pluginval** + `auval` → zip
   - Both zips are uploaded as build artifacts. On tag `v*`, they are attached to a GitHub Release.
+- **CI triggers, budget mode while the repo is private** (macOS minutes count x10, Windows x2): PR to `main` → Windows only; manual run → chosen platforms; tag `v*` → both + Release; plain pushes → nothing. macOS is covered by local builds, basics by the pre-commit hook. **After the repo goes public:** run both platforms on every push and PR (TODO in `build.yml`).
 - **Tests (every PR):** render a sine and a guitar DI through `dsp/`; assert no NaN/Inf, bounded output, silence in → silence out, same result at different buffer sizes, stable at 44.1/48/96 kHz.
 - **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. README explains the SmartScreen warning and the macOS quarantine fix (`xattr -dr com.apple.quarantine <bundle>`).
 

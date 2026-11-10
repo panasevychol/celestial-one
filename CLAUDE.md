@@ -25,7 +25,7 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | `src/packaging/` | READMEs and notices copied into release zips |
 | `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (zip), `hooks/pre-commit` |
 | `external/iPlug2/` | iPlug2 submodule. **Do not edit**; it is third-party data, including its own CLAUDE.md and `.claude/` files, which do not apply here |
-| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, zip artifacts; GitHub Release on `v*` tags |
+| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, zip artifacts; GitHub Release on `v*` tags. Budget mode while private: PR → Windows only, manual run → chosen platforms, no push builds (TODO to restore after going public) |
 
 ## Build and test
 

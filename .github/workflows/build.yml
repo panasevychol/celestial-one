@@ -1,11 +1,27 @@
 name: Build
 
+# CI budget mode while the repo is PRIVATE (Actions minutes are limited; macOS counts x10, Windows x2):
+#   - push to a branch  -> nothing (macOS is checked by local builds; basics by scripts/hooks/pre-commit)
+#   - PR to main        -> Windows only
+#   - manual run        -> pick platforms ("Run workflow" button in the Actions tab)
+#   - tag v*            -> both platforms + GitHub Release
+#
+# TODO after the repo goes PUBLIC (standard runners are free there): restore full CI by
+#   1) adding `branches: ['**']` under `push:` (keep `tags`), and
+#   2) making the build matrix always use both platforms (see `matrix.include` below).
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build
+        type: choice
+        options: [windows, macos, both]
+        default: windows
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,13 +37,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS (universal)
-            os: macos-latest
-            platform: macos
-          - name: Windows (x64)
-            os: windows-latest
-            platform: windows
+        # PR -> Windows; manual run -> chosen platforms; tag -> both. (Private-repo budget mode, see top.)
+        include: ${{ fromJSON(
+          (github.event_name == 'pull_request' || inputs.platforms == 'windows')
+            && '[{"name":"Windows (x64)","os":"windows-latest","platform":"windows"}]'
+          || (inputs.platforms == 'macos'
+            && '[{"name":"macOS (universal)","os":"macos-latest","platform":"macos"}]'
+          || '[{"name":"Windows (x64)","os":"windows-latest","platform":"windows"},{"name":"macOS (universal)","os":"macos-latest","platform":"macos"}]')) }}
     defaults:
       run:
         shell: bash

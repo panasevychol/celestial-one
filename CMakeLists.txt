@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+
+# The project/plugin name lives here and in plugin/config.h (+ AU/VST3 plists).
+set(CELESTIAL_PLUGIN_NAME CelestialOne)
+project(${CELESTIAL_PLUGIN_NAME} VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(CELESTIAL_BUILD_PLUGIN "Build the VST3/AU plugin (needs iPlug2 + SDKs)" ON)
+option(CELESTIAL_BUILD_TESTS "Build unit tests and tools" ON)
+
+if(MSVC)
+  # Match iPlug2's static runtime so the DSP library links cleanly into the plugin.
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+add_subdirectory(dsp)
+
+if(CELESTIAL_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tools/render)
+  add_subdirectory(tests)
+endif()
+
+if(CELESTIAL_BUILD_PLUGIN)
+  add_subdirectory(plugin)
+endif()

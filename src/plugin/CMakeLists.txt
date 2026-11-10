@@ -13,9 +13,28 @@ iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
     CelestialOne.cpp
     CelestialOne.h
     config.h
+    FactoryPresets.h
+    UserPresets.h
+    UserPresets.cpp
     resources/resource.h
+    ui/Theme.h
+    ui/StackBackground.h
+    ui/StackBackground.cpp
+    ui/Controls.h
+    ui/Controls.cpp
   RESOURCES
     resources/fonts/Roboto-Regular.ttf
+    resources/fonts/UncialAntiqua-Regular.ttf
   FORMATS ${_formats}
   LINK celestial_dsp
 )
+
+# Windows: fonts/images must be embedded as Win32 resources, or the UI renders without text.
+# iPlug2's CMake only does this for the standalone app, so we wire it up for the VST3 here.
+if(WIN32)
+  set(_rc "${CMAKE_CURRENT_SOURCE_DIR}/resources/main.rc")
+  target_sources(${CELESTIAL_PLUGIN_NAME}-vst3 PRIVATE "${_rc}")
+  set_source_files_properties("${_rc}" PROPERTIES
+    COMPILE_FLAGS "/I\"${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts\" /I\"${CMAKE_CURRENT_SOURCE_DIR}/resources\""
+  )
+endif()

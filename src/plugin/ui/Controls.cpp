@@ -1,0 +1,501 @@
+#include "Controls.h"
+
+#include "Theme.h"
+
+#include "IGraphics.h"
+#include "celestial/PitchDetector.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace iplug;
+using namespace iplug::igraphics;
+
+namespace celestial::ui {
+
+namespace {
+constexpr float kDegToRad = 3.14159265f / 180.f;
+
+void drawBandText(IGraphics& g, float cx, const char* text)
+{
+  const IText t(11.f, color::kLabel, font::kLabel, EAlign::Center, EVAlign::Middle);
+  g.DrawText(t, text, IRECT(cx - 36.f, layout::kBandTop, cx + 36.f, layout::kBandBottom));
+}
+} // namespace
+
+// ---- AmpKnob -------------------------------------------------------------------------------
+
+AmpKnob::AmpKnob(float centreX, int paramIdx, const char* label)
+: IKnobControlBase(layout::controlRect(centreX), paramIdx, EDirection::Vertical, 4.0)
+, mCentreX(centreX)
+, mLabel(label)
+{
+  mHideCursorOnDrag = true;
+}
+
+void AmpKnob::OnMouseOver(float x, float y, const IMouseMod& mod)
+{
+  IKnobControlBase::OnMouseOver(x, y, mod);
+  SetDirty(false);
+}
+
+void AmpKnob::OnMouseOut()
+{
+  IKnobControlBase::OnMouseOut();
+  SetDirty(false);
+}
+
+void AmpKnob::Draw(IGraphics& g)
+{
+  // Label, or the value while the user is touching the knob.
+  if ((mMouseIsOver || mMouseDown) && GetParam())
+  {
+    WDL_String value;
+    GetParam()->GetDisplayWithLabel(value);
+    drawBandText(g, mCentreX, value.Get());
+  }
+  else
+  {
+    drawBandText(g, mCentreX, mLabel.c_str());
+  }
+
+  const float cx = mCentreX, cy = layout::kControlY, r = layout::kKnobR;
+  g.FillCircle(color::kKnob, cx, cy, r);
+
+  // Knurled skirt: short radial ridges around the edge.
+  for (int i = 0; i < 40; ++i)
+  {
+    const float a = i * 9.f * kDegToRad;
+    g.DrawLine(color::kKnobKnurl, cx + (r - 3.f) * std::sin(a), cy - (r - 3.f) * std::cos(a), cx + (r - 0.5f) * std::sin(a),
+               cy - (r - 0.5f) * std::cos(a), nullptr, 1.4f);
+  }
+  g.FillCircle(color::kKnobCap, cx, cy, 11.f);
+  g.DrawCircle(IColor(255, 0x2e, 0x2e, 0x2e), cx, cy, 11.f, nullptr, 1.f);
+
+  const float deg = layout::kKnobMinDeg + float(GetValue()) * (layout::kKnobMaxDeg - layout::kKnobMinDeg);
+  const float a = deg * kDegToRad;
+  IStrokeOptions round;
+  round.mCapOption = ELineCap::Round;
+  g.PathMoveTo(cx + 8.f * std::sin(a), cy - 8.f * std::cos(a));
+  g.PathLineTo(cx + (r - 1.5f) * std::sin(a), cy - (r - 1.5f) * std::cos(a));
+  g.PathStroke(color::kPointer, 2.8f, round);
+}
+
+// ---- ToggleSwitch --------------------------------------------------------------------------
+
+ToggleSwitch::ToggleSwitch(float centreX, int paramIdx, const char* label, const IColor& lampColor)
+: ISwitchControlBase(layout::controlRect(centreX, 26.f), paramIdx)
+, mCentreX(centreX)
+, mLabel(label)
+, mLampColor(lampColor)
+{
+}
+
+void ToggleSwitch::Draw(IGraphics& g)
+{
+  drawBandText(g, mCentreX, mLabel.c_str());
+
+  const bool on = GetValue() > 0.5;
+  const float cx = mCentreX, cy = layout::kControlY;
+  const IRECT body(cx - 12.f, cy - 26.f, cx + 12.f, cy + 14.f);
+  g.FillRoundRect(color::kSwitchBody, body, 4.f);
+  g.DrawRoundRect(color::kSwitchFrame, body, 4.f, nullptr, 1.f);
+  const IRECT lever = on ? IRECT(cx - 7.f, cy - 22.f, cx + 7.f, cy - 6.f) : IRECT(cx - 7.f, cy - 6.f, cx + 7.f, cy + 10.f);
+  g.FillRoundRect(color::kLever, lever, 3.f);
+  g.FillCircle(on ? mLampColor : color::kLampOff, cx, cy + 23.f, 3.5f);
+}
+
+// ---- TunerDisplay --------------------------------------------------------------------------
+
+TunerDisplay::TunerDisplay(const IRECT& bounds, std::function<TunerReading()> read)
+: IControl(bounds)
+, mRead(std::move(read))
+{
+  mIgnoreMouse = true;
+}
+
+void TunerDisplay::Hide(bool hide)
+{
+  IControl::Hide(hide);
+  if (!hide)
+  {
+    mNote = -1;
+    mFramesSinceValid = 1000;
+  }
+}
+
+void TunerDisplay::Draw(IGraphics& g)
+{
+  using namespace layout;
+  const TunerReading reading = mRead ? mRead() : TunerReading{};
+
+  if (reading.valid && reading.hz > 0.f)
+  {
+    const NoteInfo n = noteFromHz(reading.hz);
+    // Smooth the lamps; jump straight there when the note changes.
+    mCents = (n.pitchClass == mNote && mFramesSinceValid < 10) ? mCents + 0.35f * (n.cents - mCents) : n.cents;
+    mNote = n.pitchClass;
+    mFramesSinceValid = 0;
+  }
+  else
+  {
+    ++mFramesSinceValid;
+  }
+  const bool showing = mNote >= 0 && mFramesSinceValid < 40; // hold the last note ~0.7 s
+
+  // Note window.
+  if (showing)
+    g.DrawText(IText(28.f, color::kLampAmber, font::kLogo, EAlign::Center, EVAlign::Middle), pitchClassName(mNote),
+               IRECT(kNoteX - kNoteR, kNoteY - kNoteR, kNoteX + kNoteR, kNoteY + kNoteR));
+
+  // Coarse row.
+  const int centre = kCoarseLamps / 2;
+  const int lit = showing ? std::clamp(int(std::lround(centre + mCents / kCoarseRangeCents * centre)), 0, kCoarseLamps - 1) : -1;
+  for (int i = 0; i < kCoarseLamps; ++i)
+  {
+    const float x = kCoarseX0 + (kCoarseX1 - kCoarseX0) * i / (kCoarseLamps - 1);
+    const float r = i == centre ? 8.5f : 7.f;
+    const bool on = i == lit || (i == centre && showing && std::fabs(mCents) < 3.5f);
+    const int dist = std::abs(i - centre);
+    const IColor lamp = dist == 0 ? color::kLampGreen : (dist <= 2 ? color::kLampAmber : color::kLampRed);
+    g.FillCircle(on ? lamp : color::kTunerLampOff, x, kCoarseY, r);
+    g.DrawCircle(color::kTunerLampRim, x, kCoarseY, r, nullptr, 1.f);
+  }
+
+  // Fine row: only when close to the note.
+  const int fineCentre = kFineLamps / 2;
+  const int fineLit = (showing && std::fabs(mCents) <= kFineRangeCents)
+                        ? std::clamp(int(std::lround(fineCentre + mCents / kFineRangeCents * fineCentre)), 0, kFineLamps - 1)
+                        : -1;
+  for (int i = 0; i < kFineLamps; ++i)
+  {
+    const float x = kFineX0 + (kFineX1 - kFineX0) * i / (kFineLamps - 1);
+    const IRECT lampRect(x - 5.f, kFineY, x + 5.f, kFineY + 6.f);
+    const IColor lamp = i == fineCentre ? color::kLampGreen : color::kLampAmber;
+    g.FillRoundRect(i == fineLit ? lamp : color::kTunerLampOff, lampRect, 2.f);
+    g.DrawRoundRect(color::kTunerLampRim, lampRect, 2.f, nullptr, 1.f);
+  }
+}
+
+// ---- PresetSelector ------------------------------------------------------------------------
+
+PresetSelector::PresetSelector(const IRECT& bounds, PresetCallbacks callbacks)
+: IControl(bounds)
+, mCb(std::move(callbacks))
+{
+}
+
+PresetRef PresetSelector::current() const
+{
+  if (const int f = mCb.matchingFactory(); f >= 0)
+    return {PresetRef::kFactory, f};
+  if (const int u = mCb.matchingUser(); u >= 0)
+    return {PresetRef::kUser, u};
+  if (mLastKind == PresetRef::kFactory)
+    return {PresetRef::kFactory, mLastFactory};
+  if (mLastKind == PresetRef::kUser)
+    if (const int idx = mCb.userIndexOf(mLastUserName); idx >= 0)
+      return {PresetRef::kUser, idx};
+  return {};
+}
+
+void PresetSelector::remember(PresetRef ref)
+{
+  mLastKind = ref.kind;
+  mLastFactory = ref.kind == PresetRef::kFactory ? ref.idx : -1;
+  mLastUserName = ref.kind == PresetRef::kUser ? nameOf(ref) : std::string();
+}
+
+bool PresetSelector::isEdited() const
+{
+  return mCb.matchingFactory() < 0 && mCb.matchingUser() < 0;
+}
+
+std::string PresetSelector::nameOf(PresetRef ref) const
+{
+  if (ref.kind == PresetRef::kFactory && ref.idx < mCb.factoryCount())
+    return mCb.factoryName(ref.idx);
+  if (ref.kind == PresetRef::kUser && ref.idx < mCb.userCount())
+    return mCb.userName(ref.idx);
+  return {};
+}
+
+void PresetSelector::Draw(IGraphics& g)
+{
+  const IRECT& r = mRECT;
+  g.FillRoundRect(color::kStrip, r, 3.f);
+  g.DrawRoundRect(color::kPanelFrame.WithOpacity(mMouseIsOver ? 1.f : 0.7f), r, 3.f, nullptr, 1.f);
+
+  // Arrows as small chevrons.
+  const float cy = r.MH();
+  const IColor arrow = color::kSilver;
+  g.DrawLine(arrow, r.L + 11.f, cy - 4.f, r.L + 7.f, cy, nullptr, 1.4f);
+  g.DrawLine(arrow, r.L + 7.f, cy, r.L + 11.f, cy + 4.f, nullptr, 1.4f);
+  g.DrawLine(arrow, r.R - 11.f, cy - 4.f, r.R - 7.f, cy, nullptr, 1.4f);
+  g.DrawLine(arrow, r.R - 7.f, cy, r.R - 11.f, cy + 4.f, nullptr, 1.4f);
+
+  mShown = displayText();
+  g.DrawText(IText(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle), mShown.c_str(),
+             r.GetReducedFromLeft(kArrowWidth).GetReducedFromRight(kArrowWidth));
+}
+
+std::string PresetSelector::displayText() const
+{
+  const int factory = mCb.matchingFactory();
+  const int user = factory < 0 ? mCb.matchingUser() : -1;
+  if (factory >= 0)
+    return mCb.factoryName(factory);
+  if (user >= 0)
+    return mCb.userName(user);
+  const std::string last = nameOf(current());
+  return last.empty() ? std::string("Custom") : last + " *";
+}
+
+bool PresetSelector::IsDirty()
+{
+  return IControl::IsDirty() || displayText() != mShown;
+}
+
+void PresetSelector::choose(PresetRef ref)
+{
+  if (ref.kind == PresetRef::kFactory && ref.idx >= 0 && ref.idx < mCb.factoryCount())
+    mCb.applyFactory(ref.idx);
+  else if (ref.kind == PresetRef::kUser && ref.idx >= 0 && ref.idx < mCb.userCount())
+    mCb.applyUser(ref.idx);
+  else
+    return;
+  remember(ref);
+  SetDirty(false);
+}
+
+void PresetSelector::step(int delta)
+{
+  // One combined list: factory presets, then user presets.
+  const int nf = mCb.factoryCount(), nu = mCb.userCount(), n = nf + nu;
+  if (n == 0)
+    return;
+  const PresetRef cur = current();
+  int flat = cur.kind == PresetRef::kFactory ? cur.idx : cur.kind == PresetRef::kUser ? nf + cur.idx : (delta > 0 ? -1 : 0);
+  flat = ((flat + delta) % n + n) % n;
+  choose(flat < nf ? PresetRef{PresetRef::kFactory, flat} : PresetRef{PresetRef::kUser, flat - nf});
+}
+
+void PresetSelector::save()
+{
+  const PresetRef cur = current();
+  if (cur.kind == PresetRef::kUser && mCb.saveUser(cur.idx))
+    remember(cur);
+}
+
+void PresetSelector::startSaveAs()
+{
+  const PresetRef cur = current();
+  const std::string suggestion = cur.kind == PresetRef::kUser ? nameOf(cur) : std::string("My Preset");
+  IText entry(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
+  entry.mTextEntryBGColor = color::kStrip;
+  entry.mTextEntryFGColor = color::kLampAmber;
+  GetUI()->CreateTextEntry(*this, entry, mRECT.GetReducedFromLeft(kArrowWidth).GetReducedFromRight(kArrowWidth),
+                           suggestion.c_str());
+}
+
+void PresetSelector::OnTextEntryCompletion(const char* str, int)
+{
+  if (!str || !*str)
+    return;
+  const int idx = mCb.saveAs(str);
+  if (idx >= 0)
+    remember({PresetRef::kUser, idx});
+  SetDirty(false);
+}
+
+void PresetSelector::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+  if (x < mRECT.L + kArrowWidth)
+    step(-1);
+  else if (x > mRECT.R - kArrowWidth)
+    step(+1);
+  else if (mMenu)
+    mMenu->open();
+}
+
+void PresetSelector::OnMouseOver(float x, float y, const IMouseMod& mod)
+{
+  IControl::OnMouseOver(x, y, mod);
+  SetDirty(false);
+}
+
+void PresetSelector::OnMouseOut()
+{
+  IControl::OnMouseOut();
+  SetDirty(false);
+}
+
+// ---- PresetMenu ----------------------------------------------------------------------------
+
+namespace {
+constexpr float kRowH = 20.f, kHeaderH = 18.f, kSeparatorH = 7.f, kMenuPad = 4.f;
+}
+
+PresetMenu::PresetMenu(const IRECT& windowBounds, const IRECT& anchor, PresetSelector& selector)
+: IControl(windowBounds)
+, mAnchor(anchor)
+, mSelector(selector)
+{
+  Hide(true);
+}
+
+float PresetMenu::rowHeight(const Row& r) const
+{
+  return r.type == Row::kSeparator ? kSeparatorH : r.type == Row::kHeader ? kHeaderH : kRowH;
+}
+
+float PresetMenu::contentHeight() const
+{
+  float h = 2.f * kMenuPad;
+  for (const Row& r : mRows)
+    h += rowHeight(r);
+  return h;
+}
+
+void PresetMenu::open()
+{
+  const PresetCallbacks& cb = mSelector.callbacks();
+  const PresetRef cur = mSelector.current();
+  mRows.clear();
+  mRows.push_back({Row::kHeader, "FACTORY"});
+  for (int i = 0; i < cb.factoryCount(); ++i)
+    mRows.push_back({Row::kPreset, cb.factoryName(i), {PresetRef::kFactory, i}});
+  mRows.push_back({Row::kSeparator, ""});
+  mRows.push_back({Row::kHeader, "SAVED"});
+  if (cb.userCount() == 0)
+    mRows.push_back({Row::kNote, "No saved presets yet", {}, 0, false});
+  for (int i = 0; i < cb.userCount(); ++i)
+    mRows.push_back({Row::kPreset, cb.userName(i), {PresetRef::kUser, i}});
+  mRows.push_back({Row::kSeparator, ""});
+  const bool canSave = cur.kind == PresetRef::kUser && mSelector.isEdited();
+  mRows.push_back({Row::kAction, "Save", {}, 1, canSave});
+  mRows.push_back({Row::kAction, "Save as\xE2\x80\xA6", {}, 2, true});
+
+  // Drop down from the field; keep inside the window, scroll if it doesn't fit.
+  const float top = mAnchor.B + 2.f;
+  const float maxBottom = mRECT.B - 6.f;
+  const float height = std::min(contentHeight(), maxBottom - top);
+  mPanel = IRECT(mAnchor.L, top, mAnchor.R, top + height);
+  mScroll = 0.f;
+  mHover = -1;
+  Hide(false);
+}
+
+void PresetMenu::close()
+{
+  Hide(true);
+  if (GetUI())
+    GetUI()->SetAllControlsDirty();
+}
+
+IRECT PresetMenu::rowRect(int i) const
+{
+  float y = mPanel.T + kMenuPad - mScroll;
+  for (int k = 0; k < i; ++k)
+    y += rowHeight(mRows[k]);
+  return IRECT(mPanel.L + kMenuPad, y, mPanel.R - kMenuPad, y + rowHeight(mRows[i]));
+}
+
+int PresetMenu::rowAt(float x, float y) const
+{
+  if (!mPanel.Contains(x, y))
+    return -1;
+  for (int i = 0; i < int(mRows.size()); ++i)
+    if (rowRect(i).Contains(x, y))
+      return i;
+  return -1;
+}
+
+void PresetMenu::Draw(IGraphics& g)
+{
+  // Shadow and panel.
+  g.FillRoundRect(COLOR_BLACK.WithOpacity(0.45f), mPanel.GetTranslated(3.f, 4.f), 4.f);
+  g.FillRoundRect(color::kPanel, mPanel, 4.f);
+  g.DrawRoundRect(color::kPanelFrame, mPanel, 4.f, nullptr, 1.f);
+
+  const PresetRef cur = mSelector.current();
+  g.PathClipRegion(mPanel.GetPadded(-1.f)); // half-scrolled rows must not spill out of the panel
+  const IText header(9.5f, color::kLabelDim, font::kLabel, EAlign::Near, EVAlign::Middle);
+  const IText item(12.f, color::kLabel, font::kLabel, EAlign::Near, EVAlign::Middle);
+  for (int i = 0; i < int(mRows.size()); ++i)
+  {
+    const Row& row = mRows[i];
+    const IRECT r = rowRect(i);
+    if (r.B < mPanel.T + 1.f || r.T > mPanel.B - 1.f)
+      continue; // scrolled out of view
+    switch (row.type)
+    {
+      case Row::kHeader:
+        g.DrawText(header, row.text.c_str(), r.GetReducedFromLeft(6.f).GetVShifted(1.f));
+        break;
+      case Row::kSeparator:
+        g.DrawLine(color::kGroupLine, r.L + 4.f, r.MH(), r.R - 4.f, r.MH());
+        break;
+      case Row::kNote:
+        g.DrawText(item.WithFGColor(color::kLabelDim.WithOpacity(0.7f)), row.text.c_str(), r.GetReducedFromLeft(16.f));
+        break;
+      case Row::kPreset:
+      case Row::kAction:
+      {
+        const bool selected = row.type == Row::kPreset && row.ref == cur;
+        if (i == mHover && row.enabled)
+          g.FillRoundRect(color::kBand, r, 3.f);
+        IColor c = row.type == Row::kAction ? color::kSilver : (selected ? color::kLampAmber : color::kLabel);
+        if (!row.enabled)
+          c = color::kLabelDim.WithOpacity(0.5f);
+        if (selected)
+          g.FillCircle(color::kLampAmber, r.L + 8.f, r.MH(), 2.2f);
+        g.DrawText(item.WithFGColor(c), row.text.c_str(), r.GetReducedFromLeft(16.f));
+        break;
+      }
+    }
+  }
+  g.PathClipRegion();
+}
+
+void PresetMenu::OnMouseOver(float x, float y, const IMouseMod& mod)
+{
+  IControl::OnMouseOver(x, y, mod);
+  const int h = rowAt(x, y);
+  if (h != mHover)
+  {
+    mHover = h;
+    SetDirty(false);
+  }
+}
+
+void PresetMenu::OnMouseWheel(float x, float y, const IMouseMod& mod, float d)
+{
+  const float maxScroll = std::max(0.f, contentHeight() - mPanel.H());
+  mScroll = std::clamp(mScroll - d * kRowH, 0.f, maxScroll);
+  mHover = rowAt(x, y);
+  SetDirty(false);
+}
+
+void PresetMenu::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+  const int i = rowAt(x, y);
+  if (i < 0)
+  {
+    if (!mPanel.Contains(x, y))
+      close(); // click outside
+    return;
+  }
+  const Row row = mRows[i];
+  if (!row.enabled || row.type == Row::kHeader || row.type == Row::kSeparator || row.type == Row::kNote)
+    return; // headers and notes are not clickable
+  close();
+  if (row.type == Row::kPreset)
+    mSelector.choose(row.ref);
+  else if (row.action == 1)
+    mSelector.save();
+  else if (row.action == 2)
+    mSelector.startSaveAs();
+}
+
+} // namespace celestial::ui

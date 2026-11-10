@@ -23,10 +23,11 @@ struct AmpParams
   float inputDb = 0.0f;
 
   // Knobs, 0..1 (the UI shows 0..10).
-  float gain = 0.6f;
+  // Defaults: every knob at noon (the "Default" factory preset).
+  float gain = 0.5f;
   float bass = 0.5f;
-  float mid = 0.6f;
-  float treble = 0.6f;
+  float mid = 0.5f;
+  float treble = 0.5f;
   float presence = 0.5f;
   float master = 0.5f;
 

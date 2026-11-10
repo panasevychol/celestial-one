@@ -14,12 +14,13 @@ A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, 
 
 - **Windows x64:** VST3, shipped as a `.zip` with the `.vst3` bundle and a short README (where to copy it)
 - **macOS (universal: Apple Silicon + Intel):** VST3 + AU, shipped as a `.zip` with the bundles and a short README (where to copy them, how to clear the Gatekeeper quarantine)
+- Built-in tuner, 8 factory presets and user presets (see §5)
 - Controls: `Input` (trim, ±12 dB), `Gain`, `Bass`, `Mid`, `Treble`, `Presence`, `Master`, `Output`
 - `CAB` on/off switch (off = for users with their own cab/IR)
 - Mono in, mono (dual-mono) out
 - Simple UI: knobs and a switch, basic styling. No custom artwork yet
 
-**Not in v0.1** (see §8 "Later"): installers, Linux build, notarization, standalone app, tuner, IR loading, presets, noise gate, full circuit-level modeling.
+**Not in v0.1** (see §9 "Later"): installers, Linux build, notarization, standalone app, IR loading, presets, noise gate, full circuit-level modeling.
 
 ## 3. DSP (v0.1)
 
@@ -49,7 +50,29 @@ Input → input trim + HPF
 
 Keeping DSP separate makes testing easy and lets us swap the framework or the models later.
 
-## 5. Tech stack and licensing
+## 5. UI design (v0.1)
+
+Agreed with the user through a series of sketches (2026-11-10). Vector only: everything is drawn in code with iPlug2's IGraphics, no bitmaps. Geometry and colours live in `src/plugin/ui/Theme.h`.
+
+- **Layout:** the window is the amp stack itself, edge to edge: head on top, cabinet below, **equal heights**. Base size 820×496, scalable (corner resizer). No handle, no feet, no canvas around the stack.
+- **Tolex:** "Royal blue" (`#2a4a8c`, highlights `#3a5ca3`, shadows `#1f3a70`). Tried 2026-11-10: "Cobalt night" `#1f3160` (too dark) and "Sapphire" `#2d57a0` (too light on a bright screen) with a fine pebbled texture. Head and cab each have a **flat tolex frame (12 px) and a bevel (14 px)** sloping in to the panel / grille, lit from above (top face in shadow, bottom face catching light, corner seams).
+- **Head front panel:** dark (`#101318`) with a star field (~200 stars around the logo plus ~90 fainter ones behind the lettering; a few four-pointed sparkles), thin silver frame.
+  - Logo "Celestial One" in **Uncial Antiqua** (SIL OFL), light ivory, vertically centred in the panel area above the controls, sized to end before the preset field.
+  - Crest, right, on the same centre line: crescent moon (gold) with three small stars (gold, light blue, pink) on the panel colour, silver ring.
+  - **Preset field** directly above the `MASTER OUTPUT` group, same width: `‹ name ›`. Arrows step through presets; clicking the name opens a menu. Shows the matching preset, or the last chosen one with `*` once edited.
+- **Control strip:** near-black, grouped in signal order. Each group has a thin outline and its own label band segment in the tolex highlight colour, with gaps between groups. Labels in capitals above each control; a knob's label shows its value while hovered or dragged.
+  - Groups: `INPUT GAIN` | `BASS MID TREBLE PRESENCE` | `MASTER OUTPUT` | `CAB TUNER`.
+  - Knobs: black with a knurled skirt and a light pointer; a printed tick scale (11 ticks, longer at the ends) around each knob.
+  - Switches (`CAB`, `TUNER`, tuner `MUTE`): toggle lever with an indicator lamp below (cab: silver, tuner: green, mute: red).
+- **Tuner mode** (`TUNER` on): the knob groups are replaced by the tuner; the `CAB TUNER` group stays.
+  - `NOTE`: round window with the note name in the logo font.
+  - `PITCH`: coarse row of 15 lamps, ±50 cents, ♭ and ♯ at the ends, centre lamp green, ±2 neighbours amber, the rest red. Below it a fine row of 9 small lamps, ±10 cents, active only when close.
+  - `MUTE`: switch, on by default; silences the output while tuning.
+- **Cabinet:** basket-weave grille cloth (dark base, muted grey strands) with a shadow under the top bevel; raised badge "Celestial One" in the centre with a soft drop shadow.
+
+**Presets:** 8 factory presets with two-word names plus `Default` (every knob at noon = parameter defaults), in `src/plugin/FactoryPresets.h`, loudness-matched; also listed in the DAW's own preset menu. **User presets:** `Save` (overwrite the current saved preset) and `Save as…` (name typed in the field) write text files to `~/Library/Application Support/CelestialOne/Presets` (macOS) or `%LOCALAPPDATA%\CelestialOne\Presets` (Windows), keyed by parameter name. The menu is our own drop-down (`PresetMenu`): same width as the field, `FACTORY` / `SAVED` headers not clickable. Not built yet: rename/delete (do it in the file manager for now). Known limitation: choosing a factory preset from the **DAW's own** preset menu also resets the tuner switches (Tuner off, Mute on); the plugin's own preset field never touches them.
+
+## 6. Tech stack and licensing
 
 | Item | Choice | Note |
 |---|---|---|
@@ -63,7 +86,7 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 1. Do not copy code from GPL projects (Guitarix, ChowTape, BYOD, etc.). Reading them to learn is fine.
 2. No third-party brand names, logos or model names in code, UI or shipped docs.
 
-## 6. Development and CI
+## 7. Development and CI
 
 - Development happens on **macOS**: local builds install straight into `~/Library/Audio/Plug-Ins/` for testing in a DAW, plus `tools/render` for quick listening.
 - **CI jobs** (each produces a zip artifact):
@@ -74,7 +97,7 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 - **Tests (every PR):** render a sine and a guitar DI through `dsp/`; assert no NaN/Inf, bounded output, silence in → silence out, same result at different buffer sizes, stable at 44.1/48/96 kHz.
 - **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. README explains the SmartScreen warning and the macOS quarantine fix (`xattr -dr com.apple.quarantine <bundle>`).
 
-## 7. Real-time rules
+## 8. Real-time rules
 
 - No allocations, locks, I/O or logging on the audio thread
 - All parameters smoothed
@@ -82,31 +105,29 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 - Project name and plugin IDs live in `src/CMakeLists.txt`, `src/plugin/config.h` and the plists in `src/plugin/resources/` (iPlug2 requires all three); keep them in sync when renaming
 - **Plugin ID:** after the first public release the VST3 UID and manufacturer code must never change. Finalize the name before `v0.1.0`
 
-## 8. Roadmap
+## 9. Roadmap
 
 **v0.1**
 1. ✅ **Skeleton:** iPlug2 project with a pass-through + gain plugin. Builds locally on macOS; CI produces zipped Windows VST3 and macOS VST3/AU. *(De-risks the toolchain first.)*
 2. ✅ **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. First voicing done by measurement; **tuning by ear is ongoing** (constants in `AmpProcessor.cpp`, namespace `voicing`).
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
-4. **UI design (before any release):** custom UI from §5 — grapefruit-colored tolex, dark control panel, cream knobs, "Celestial One" wordmark. Built from SVG/PNG assets in iPlug2.
-   - **Known bug to fix here:** on Windows the UI shows no text. iPlug2's CMake build embeds fonts/images into the Windows VST3 only via a `.rc` resource file, which it wires up for the standalone app but not for plugin targets; we have no `.rc` at all. Fix: add `src/plugin/resources/main.rc` listing every font/image (`ROBOTO_FN TTF "Roboto-Regular.ttf"` etc.) and add it to the `-vst3` target on `WIN32` in `src/plugin/CMakeLists.txt`. macOS is unaffected (resources go into the bundle).
+4. 🔄 **UI design (before any release):** the design in §5, drawn in code (vector), plus the built-in tuner (YIN pitch detection in `dsp/PitchDetector`, <1 cent on test tones) factory presets and saving user presets. *Checked by the user in Reaper on macOS. Still to do: check on Windows, rename/delete user presets.*
+   - Windows text/fonts: fixed by `src/plugin/resources/main.rc` (fonts embedded as Win32 resources); verify on Windows.
 5. **Release:** tests + pluginval green, test on a real Windows machine, name/trademark check, manufacturer name, README with screenshot, tag `v0.1.0`, make the repo public and restore full CI.
 
 **Later (in rough order)**
-- UI extras: `POWER` jewel light, `TUNER` button swapping the knob row
 - Voicing pass by ear on real DI recordings
 - Noise gate
-- Built-in tuner (swaps the knob row for the tuner display)
 - Cab IR (CC0/CC-BY only, attribution in the About screen)
 - Installers (Windows `.exe`, macOS `.pkg`), macOS signing + notarization, Linux build, standalone app, CLAP
 - More accurate modeling: WDF triode stages (`chowdsp_wdf`), better power section, output transformer, comparison against ngspice
 
-## 9. Open questions
+## 10. Open questions
 
 - Final name (Celestial One vs. fallback Amber One): trademark check pending
 - Number of gain stages and the exact voicing (decided by ear in step 2)
 
-## 10. References
+## 11. References
 
 - J. Pakarinen, D. Yeh — *A Review of Digital Techniques for Modeling Vacuum-Tube Guitar Amplifiers* (2009)
 - D. Yeh, J. Smith — *Discretization of the '59 Fender Bassman Tone Stack* (DAFx 2006)

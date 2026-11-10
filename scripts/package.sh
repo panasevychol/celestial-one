@@ -29,7 +29,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
-cp "$ROOT/packaging/THIRD_PARTY_NOTICES.txt" "$STAGE/"
+cp "$ROOT/src/packaging/THIRD_PARTY_NOTICES.txt" "$STAGE/"
 
 case "$PLATFORM" in
   macos)
@@ -37,14 +37,14 @@ case "$PLATFORM" in
       codesign --force --deep --sign - "$OUT_DIR/$bundle"
       cp -R "$OUT_DIR/$bundle" "$STAGE/"
     done
-    cp "$ROOT/packaging/README-macos.txt" "$STAGE/README.txt"
+    cp "$ROOT/src/packaging/README-macos.txt" "$STAGE/README.txt"
     ZIP="$DIST_DIR/$NAME-$VERSION-macos.zip"
     rm -f "$ZIP"
     (cd "$DIST_DIR" && ditto -c -k --norsrc --noextattr --noacl --keepParent "$NAME" "$ZIP")
     ;;
   windows)
     cp -R "$OUT_DIR/$NAME.vst3" "$STAGE/"
-    cp "$ROOT/packaging/README-windows.txt" "$STAGE/README.txt"
+    cp "$ROOT/src/packaging/README-windows.txt" "$STAGE/README.txt"
     ZIP="$DIST_DIR/$NAME-$VERSION-windows-x64.zip"
     rm -f "$ZIP"
     (cd "$DIST_DIR" && 7z a -tzip -bso0 "$(basename "$ZIP")" "$NAME")

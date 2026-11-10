@@ -1,4 +1,4 @@
-set(IPLUG2_DIR "${PROJECT_SOURCE_DIR}/external/iPlug2" CACHE PATH "iPlug2 root directory")
+set(IPLUG2_DIR "${CELESTIAL_REPO_ROOT}/external/iPlug2" CACHE PATH "iPlug2 root directory")
 include(${IPLUG2_DIR}/iPlug2.cmake)
 find_package(iPlug2 REQUIRED)
 

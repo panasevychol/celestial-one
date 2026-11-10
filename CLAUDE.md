@@ -12,15 +12,18 @@ Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a b
 
 ## Layout
 
+Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/, scripts/) and `external/`; all project code is under `src/`. Build output goes to `build*/` and `dist/` at the root (git-ignored).
+
 | Path | What |
 |---|---|
-| `dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. `celestial::AmpProcessor` is the entry point |
-| `plugin/` | Thin iPlug2 wrapper: parameters, UI, `config.h` (plugin identity) |
-| `plugin/resources/` | AU/VST3 plists, fonts. iPlug2 requires these at this path |
-| `tools/render/` | `celestial-render`: offline WAV → amp → WAV |
-| `tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
-| `packaging/` | READMEs and notices copied into release zips |
-| `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (zip) |
+| `src/CMakeLists.txt` | Top-level CMake project (`cmake -S src`). `CELESTIAL_REPO_ROOT` points at the repo root |
+| `src/dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. `celestial::AmpProcessor` is the entry point |
+| `src/plugin/` | Thin iPlug2 wrapper: parameters, UI, `config.h` (plugin identity) |
+| `src/plugin/resources/` | AU/VST3 plists, fonts. iPlug2 requires these at this path |
+| `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
+| `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
+| `src/packaging/` | READMEs and notices copied into release zips |
+| `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (zip), `hooks/pre-commit` |
 | `external/iPlug2/` | iPlug2 submodule. **Do not edit**; it is third-party data, including its own CLAUDE.md and `.claude/` files, which do not apply here |
 | `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, zip artifacts; GitHub Release on `v*` tags |
 
@@ -28,14 +31,16 @@ Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a b
 
 ```bash
 scripts/setup-sdks.sh                                   # once, downloads VST3 SDK v3.8.0 (MIT)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release # macOS
+cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release # macOS
 cmake --build build                                     # also installs to ~/Library/Audio/Plug-Ins
 ctest --test-dir build --output-on-failure
 auval -v aufx Cel1 COne                                 # validate the AU (killall -9 AudioComponentRegistrar first if stale)
 build/tools/render/celestial-render in.wav out.wav --output -6
 ```
 
-Windows (CI only for now): `cmake -S . -B build -A x64 && cmake --build build --config Release`.
+Pre-commit hook: `scripts/hooks/pre-commit` (bash only, no deps). The user enables it with `git config core.hooksPath scripts/hooks`; keep it fast and dependency-free.
+
+Windows (CI only for now): `cmake -S src -B build -A x64 && cmake --build build --config Release`.
 
 Use `-DIPLUG_DEPLOY_PLUGINS=OFF` for builds that must not touch the user's plugin folders (e.g. throwaway universal builds). `-DCELESTIAL_BUILD_PLUGIN=OFF` builds only DSP, tools and tests.
 
@@ -49,8 +54,8 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - `PLUG_UNIQUE_ID 'Cel1'` and `PLUG_MFR_ID 'COne'` are **final and must never change**: DAW projects reference them.
 - Display name is **"Celestial One"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** (no space).
 - Manufacturer `PLUG_MFR "Oleh Panasevych"` is provisional (TODO in `config.h`).
-- Identity is duplicated in `CMakeLists.txt`, `plugin/config.h` and `plugin/resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
-- Parameter enum order in `plugin/CelestialOne.h` is saved state: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
+- Identity is duplicated in `src/CMakeLists.txt`, `src/plugin/config.h` and `src/plugin/resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
+- Parameter enum order in `src/plugin/CelestialOne.h` is saved state: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
 
 ## DSP and real-time rules
 
@@ -59,13 +64,13 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - `ProcessBlock` holds a `ScopedNoDenormals`, reads parameters each block (iPlug2 param values are atomics), and processes in chunks of the preallocated buffer.
 - Mono processing: the first input channel in, copied to all outputs.
 - Results must not depend on host block size or crash at any sample rate (44.1–192 kHz). The tests enforce this: extend them when adding DSP blocks.
-- New DSP goes in `dsp/` as small, separately testable blocks, following the chain in docs/PROJECT.md §3.
+- New DSP goes in `src/dsp/` as small, separately testable blocks, following the chain in docs/PROJECT.md §3.
 
 ## Licensing rules
 
 - Never copy code from GPL projects (Guitarix, ChowTape, BYOD, etc.). Implement from papers and our own math.
 - No third-party brand names, logos or amp model names in code, UI or shipped docs.
-- New third-party code or assets: permissive license only (MIT/BSD/zlib/Apache; assets CC0/CC-BY), and add them to `packaging/THIRD_PARTY_NOTICES.txt`.
+- New third-party code or assets: permissive license only (MIT/BSD/zlib/Apache; assets CC0/CC-BY), and add them to `src/packaging/THIRD_PARTY_NOTICES.txt`.
 
 ## Style
 

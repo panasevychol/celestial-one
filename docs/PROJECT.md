@@ -43,9 +43,9 @@ Input → input trim + HPF
 
 ## 4. Code structure
 
-- `dsp/` — the amp DSP as a plain C++ library with **no framework dependency**. Takes a buffer and parameters, returns a buffer.
-- `plugin/` — thin iPlug2 wrapper: parameters, UI, calls into `dsp/`.
-- `tools/render` — small CLI: WAV in → amp → WAV out. Used for tests and for listening without a DAW.
+- `src/dsp/` — the amp DSP as a plain C++ library with **no framework dependency**. Takes a buffer and parameters, returns a buffer.
+- `src/plugin/` — thin iPlug2 wrapper: parameters, UI, calls into `dsp/`.
+- `src/tools/render` — small CLI: WAV in → amp → WAV out. Used for tests and for listening without a DAW.
 
 Keeping DSP separate makes testing easy and lets us swap the framework or the models later.
 
@@ -78,7 +78,7 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 - No allocations, locks, I/O or logging on the audio thread
 - All parameters smoothed
 - Denormals flushed (FTZ/DAZ)
-- Project name and plugin IDs live in `CMakeLists.txt`, `plugin/config.h` and the plists in `plugin/resources/` (iPlug2 requires all three); keep them in sync when renaming
+- Project name and plugin IDs live in `src/CMakeLists.txt`, `src/plugin/config.h` and the plists in `src/plugin/resources/` (iPlug2 requires all three); keep them in sync when renaming
 - **Plugin ID:** after the first public release the VST3 UID and manufacturer code must never change. Finalize the name before `v0.1.0`
 
 ## 8. Roadmap

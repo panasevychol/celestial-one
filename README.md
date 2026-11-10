@@ -27,7 +27,7 @@ scripts/setup-sdks.sh            # downloads the VST3 SDK (MIT)
 macOS:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
@@ -36,7 +36,7 @@ The build copies the plugin to `~/Library/Audio/Plug-Ins/VST3` and `~/Library/Au
 Windows:
 
 ```bash
-cmake -S . -B build -A x64
+cmake -S src -B build -A x64
 cmake --build build --config Release
 ```
 
@@ -49,6 +49,14 @@ build/tools/render/celestial-render in.wav out.wav --output -6
 
 `celestial-render` runs a WAV file through the amp DSP offline, without a DAW.
 
+### Git hooks
+
+Light pre-commit checks (whitespace/conflict markers, files over 1 MB, build output, plugin IDs unchanged). Enable once per clone:
+
+```bash
+git config core.hooksPath scripts/hooks
+```
+
 ### Packaging
 
 ```bash
@@ -59,14 +67,15 @@ scripts/package.sh macos build dist     # or: windows
 
 | Path | What |
 |---|---|
-| `dsp/` | Amp DSP as plain C++, no framework dependency |
-| `plugin/` | iPlug2 wrapper: parameters, UI, plugin identity (`config.h`) |
-| `tools/render/` | Offline WAV renderer |
-| `tests/` | DSP unit tests |
-| `packaging/` | Files that go into the release zips |
-| `scripts/` | SDK setup and packaging |
+| `src/CMakeLists.txt` | Top-level CMake project |
+| `src/dsp/` | Amp DSP as plain C++, no framework dependency |
+| `src/plugin/` | iPlug2 wrapper: parameters, UI, plugin identity (`config.h`) |
+| `src/tools/render/` | Offline WAV renderer |
+| `src/tests/` | DSP unit tests |
+| `src/packaging/` | Files that go into the release zips |
+| `scripts/` | SDK setup, packaging, git hooks |
 | `external/iPlug2/` | iPlug2 framework (git submodule) |
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party components: [packaging/THIRD_PARTY_NOTICES.txt](packaging/THIRD_PARTY_NOTICES.txt).
+MIT, see [LICENSE](LICENSE). Third-party components: [src/packaging/THIRD_PARTY_NOTICES.txt](src/packaging/THIRD_PARTY_NOTICES.txt).

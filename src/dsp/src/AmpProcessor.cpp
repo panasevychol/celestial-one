@@ -12,24 +12,25 @@ namespace {
 // Input level assumption: 0 dBFS ≈ peak of a hot humbucker; typical playing peaks at 0.2..0.5.
 // ---------------------------------------------------------------------------------------------
 namespace voicing {
-// Preamp
-constexpr double kInputHpHz = 90.0;       // tightens the low end before the first stage
-constexpr double kBrightHz = 1500.0;     // treble lift into the gain pot (bright cap)
-constexpr double kBrightDb = 5.0;  // upper-mid bite into the gain stages ("metallic" edge)
-constexpr double kMidPushHz = 1100.0;     // mid-forward character before the tone stack
-constexpr double kMidPushDb = 3.0;
-constexpr double kStage1Gain = 2.0;
-constexpr double kStage2Gain = 6.0;
-constexpr double kStage3Gain = 6.0;
-// Later stages nearly symmetric: odd harmonics read as tight and aggressive; strong asymmetry
-// (even harmonics + bias shift under heavy drive) sounded fat and farty at high gain.
-constexpr double kBias1 = 0.25, kBias2 = -0.15, kBias3 = 0.12;
-// Coupling high-passes keep lows out of the high-gain stages: tight, no low-end mud or flub.
-constexpr double kCouple1Hz = 20.0, kCouple2Hz = 220.0, kCouple3Hz = 120.0;
-constexpr double kMiller1Hz = 14000.0, kMiller2Hz = 9000.0, kMiller3Hz = 8000.0;
+// Preamp: four cascaded stages with moderate gain each (like SLO/5150-style preamps) instead of a
+// few stages hit very hard. Each stage trims more bass (coupling high-passes) and some treble, so
+// the lows stay tight going into saturation and the result is smooth rather than broken/fizzy.
+constexpr double kInputHpHz = 70.0;       // tightens the low end before the first stage
+constexpr double kBrightHz = 1800.0;     // upper-mid bite into the gain stages (bright cap)
+constexpr double kBrightDb = 4.0;
+constexpr double kMidPushHz = 800.0;      // mid-forward character (British voicing)
+constexpr double kMidPushDb = 2.0;
+constexpr double kStageGain[4] = {2.5, 5.0, 5.0, 3.0};
+// Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
+// which under hot input shifted its operating point and sputtered like a blown speaker.
+constexpr double kStageBias[4] = {0.08, -0.12, 0.10, -0.05};
+constexpr double kCoupleHz[4] = {25.0, 160.0, 100.0, 60.0};  // bass trimmed progressively
+constexpr double kMillerHz[4] = {12000.0, 8500.0, 7000.0, 0.0}; // stage 4 uses kFizzHz instead
+constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the last stage
 // Gain pot: -34..+24 dB with a taper (dB = min + range * k^taper). Measured (440 Hz sine, cab
-// off): 30% THD from about -22 dBFS input at 5 and -48 dBFS at 10; gain 0 stays clean.
-// History 2026-11-10: -40..+20 linear was too little at 5; -34..+40 (k^0.6) far too much.
+// off): 30% THD from about -30 dBFS input at 5 and -57 dBFS at 10; gain 0 stays clean.
+// History 2026-11-10: -40..+20 linear felt too light at 5; -34..+40 (k^0.6, 3 stages) far too
+// much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
 constexpr double kGainMinDb = -34.0, kGainMaxDb = 24.0, kGainTaper = 0.85;
 constexpr double kToneStackMakeup = 3.0;
 
@@ -42,18 +43,22 @@ constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 1
 constexpr double kBassHz = 120.0, kBassRangeDb = 8.0;
 constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
 constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
-constexpr double kDepthHz = 90.0, kDepthDb = 0.5;
+// Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
+// were kept out of the preamp come back here, tight.
+constexpr double kDepthHz = 100.0, kDepthQ = 0.9, kDepthDb = 3.0;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
-constexpr double kSagAmount = 0.6, kSagAttackMs = 8.0, kSagReleaseMs = 150.0;
+constexpr double kSagAmount = 0.25, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // gentle: strong fast sag pumped and crackled
 constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 12000.0;
 
-// Cabinet (closed-back 4x12 flavour)
-constexpr double kCabHpHz = 65.0, kCabHpQ = 0.8;
-constexpr double kCabResHz = 110.0, kCabResQ = 1.4, kCabResDb = 2.0;
-constexpr double kCabScoopHz = 450.0, kCabScoopQ = 0.9, kCabScoopDb = -2.5;
-constexpr double kCabPresHz = 2200.0, kCabPresQ = 1.2, kCabPresDb = 3.5;
-constexpr double kCabLp1Hz = 5200.0, kCabLp1Q = 0.9;
-constexpr double kCabLp2Hz = 6500.0, kCabLp2Q = 0.6;
+// Cabinet (closed-back 4x12 with British-style speakers, approximated by EQ): low cut with a
+// resonance bump, low-mid dip, upper-mid presence peak, cone break-up notch, steep top roll-off.
+constexpr double kCabHpHz = 70.0, kCabHpQ = 1.0;
+constexpr double kCabResHz = 105.0, kCabResQ = 1.5, kCabResDb = 3.0;
+constexpr double kCabScoopHz = 400.0, kCabScoopQ = 0.8, kCabScoopDb = -3.0;
+constexpr double kCabPresHz = 2600.0, kCabPresQ = 1.4, kCabPresDb = 4.0;
+constexpr double kCabNotchHz = 4200.0, kCabNotchQ = 2.0, kCabNotchDb = -4.0;
+constexpr double kCabLp1Hz = 6000.0, kCabLp1Q = 0.8;
+constexpr double kCabLp2Hz = 7500.0, kCabLp2Q = 0.6;
 
 // Overall
 constexpr double kOutputTrim = 0.7; // brings the default setting to a sensible level
@@ -86,15 +91,14 @@ void AmpProcessor::Preamp::prepare(double fs)
   inputHp.setCutoff(kInputHpHz, fs);
   bright.design(Biquad::Type::HighShelf, kBrightHz, 0.7, kBrightDb, fs);
   midPush.design(Biquad::Type::Peak, kMidPushHz, 0.8, kMidPushDb, fs);
-  shaper1.setBias(kBias1);
-  shaper2.setBias(kBias2);
-  shaper3.setBias(kBias3);
-  couple1.setCutoff(kCouple1Hz, fs);
-  couple2.setCutoff(kCouple2Hz, fs);
-  couple3.setCutoff(kCouple3Hz, fs);
-  miller1.setCutoff(kMiller1Hz, fs);
-  miller2.setCutoff(kMiller2Hz, fs);
-  miller3.setCutoff(kMiller3Hz, fs);
+  fizz.design(Biquad::Type::LowPass, kFizzHz, kFizzQ, 0.0, fs);
+  for (int i = 0; i < kStages; ++i)
+  {
+    shaper[i].setBias(kStageBias[i]);
+    couple[i].setCutoff(kCoupleHz[i], fs);
+    if (kMillerHz[i] > 0.0)
+      miller[i].setCutoff(kMillerHz[i], fs);
+  }
 }
 
 void AmpProcessor::Preamp::reset()
@@ -102,8 +106,12 @@ void AmpProcessor::Preamp::reset()
   inputHp.reset();
   bright.reset();
   midPush.reset();
-  couple1.reset(); couple2.reset(); couple3.reset();
-  miller1.reset(); miller2.reset(); miller3.reset();
+  fizz.reset();
+  for (int i = 0; i < kStages; ++i)
+  {
+    couple[i].reset();
+    miller[i].reset();
+  }
 }
 
 double AmpProcessor::Preamp::process(double x, double gainLin)
@@ -112,21 +120,21 @@ double AmpProcessor::Preamp::process(double x, double gainLin)
   x = inputHp.highpass(x);
 
   // Stage 1: fixed gain, before the gain pot.
-  x = shaper1.process(kStage1Gain * x);
-  x = miller1.lowpass(couple1.highpass(x));
+  x = shaper[0].process(kStageGain[0] * x);
+  x = miller[0].lowpass(couple[0].highpass(x));
 
   // Gain pot with bright lift.
   x = bright.process(x) * gainLin;
 
-  // Stage 2: the main gain stage; tight low end.
-  x = shaper2.process(kStage2Gain * x);
-  x = miller2.lowpass(couple2.highpass(x));
+  // Stages 2-3: the main gain; each trims bass before the next.
+  x = shaper[1].process(kStageGain[1] * x);
+  x = miller[1].lowpass(couple[1].highpass(x));
+  x = shaper[2].process(kStageGain[2] * midPush.process(x));
+  x = miller[2].lowpass(couple[2].highpass(x));
 
-  // Stage 3.
-  x = shaper3.process(kStage3Gain * midPush.process(x));
-  x = miller3.lowpass(couple3.highpass(x));
-
-  return x;
+  // Stage 4, then a 2nd-order low-pass that removes the harshest fizz.
+  x = shaper[3].process(kStageGain[3] * x);
+  return fizz.process(couple[3].highpass(x));
 }
 
 // ---- Power amp -----------------------------------------------------------------------------
@@ -134,7 +142,7 @@ double AmpProcessor::Preamp::process(double x, double gainLin)
 void AmpProcessor::PowerAmp::prepare(double fs)
 {
   using namespace voicing;
-  depth.design(Biquad::Type::LowShelf, kDepthHz, 0.7, kDepthDb, fs);
+  depth.design(Biquad::Type::Peak, kDepthHz, kDepthQ, kDepthDb, fs);
   shaper.setBias(kPowerBias);
   sagEnv.prepare(fs, kSagAttackMs, kSagReleaseMs);
   dcBlock.setCutoff(10.0, fs);
@@ -177,8 +185,9 @@ void AmpProcessor::Cabinet::prepare(double fs)
   sections[1].design(T::Peak, kCabResHz, kCabResQ, kCabResDb, fs);
   sections[2].design(T::Peak, kCabScoopHz, kCabScoopQ, kCabScoopDb, fs);
   sections[3].design(T::Peak, kCabPresHz, kCabPresQ, kCabPresDb, fs);
-  sections[4].design(T::LowPass, kCabLp1Hz, kCabLp1Q, 0.0, fs);
-  sections[5].design(T::LowPass, kCabLp2Hz, kCabLp2Q, 0.0, fs);
+  sections[4].design(T::Peak, kCabNotchHz, kCabNotchQ, kCabNotchDb, fs);
+  sections[5].design(T::LowPass, kCabLp1Hz, kCabLp1Q, 0.0, fs);
+  sections[6].design(T::LowPass, kCabLp2Hz, kCabLp2Q, 0.0, fs);
 }
 
 void AmpProcessor::Cabinet::reset()

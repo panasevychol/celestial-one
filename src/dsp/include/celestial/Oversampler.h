@@ -1,6 +1,8 @@
 #pragma once
 
-// 4x oversampling with two cascaded 2x polyphase IIR half-band stages (all-pass pairs).
+// 8x oversampling with three cascaded 2x polyphase IIR half-band stages (all-pass pairs).
+// 8x rather than 4x: high-gain clipping spends most of its time near hard clipping, and 4x let
+// audible aliasing through on high notes at high gain.
 //
 // Minimum-phase-like: no reported latency (the low-frequency group delay is ~5 samples, 0.1 ms
 // at 48 kHz, which hosts and players don't notice). A linear-phase FIR was used before, but any
@@ -66,25 +68,26 @@ private:
   std::array<State, NumCoefs> mState{};
 };
 
-class Oversampler4x
+class Oversampler
 {
 public:
-  static constexpr int kFactor = 4;
+  static constexpr int kFactor = 8;
   static constexpr int kLatency = 0; // reported to the host
 
-  Oversampler4x();
+  Oversampler();
   void reset();
 
-  // `out` receives 4 * n samples.
+  // `out` receives kFactor * n samples.
   void upsample(const float* in, double* out, int n);
-  // `in` holds 4 * n samples.
+  // `in` holds kFactor * n samples.
   void downsample(const double* in, float* out, int n);
 
 private:
   // base <-> 2x: steep (flat to ~20 kHz at 48 kHz, ~-99 dB stop band).
   PolyphaseHalfband<8> mUp1{0.04}, mDown1{0.04};
-  // 2x <-> 4x: gentle, content is already band-limited (~-70 dB).
+  // 2x <-> 4x and 4x <-> 8x: gentle, content is already band-limited (~-70 dB each).
   PolyphaseHalfband<4> mUp2{0.1}, mDown2{0.1};
+  PolyphaseHalfband<3> mUp3{0.18}, mDown3{0.18};
 };
 
 } // namespace celestial

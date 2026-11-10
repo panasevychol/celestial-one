@@ -61,34 +61,43 @@ void designHalfband(double* coefs, int numCoefs, double transition)
   }
 }
 
-Oversampler4x::Oversampler4x() = default;
+Oversampler::Oversampler() = default;
 
-void Oversampler4x::reset()
+void Oversampler::reset()
 {
   mUp1.reset();
   mDown1.reset();
   mUp2.reset();
   mDown2.reset();
+  mUp3.reset();
+  mDown3.reset();
 }
 
-void Oversampler4x::upsample(const float* in, double* out, int n)
+void Oversampler::upsample(const float* in, double* out, int n)
 {
   for (int i = 0; i < n; ++i)
   {
-    double a, b;
-    mUp1.upsample(in[i], a, b);
-    mUp2.upsample(a, out[4 * i + 0], out[4 * i + 1]);
-    mUp2.upsample(b, out[4 * i + 2], out[4 * i + 3]);
+    double a[2], b[4];
+    mUp1.upsample(in[i], a[0], a[1]);
+    mUp2.upsample(a[0], b[0], b[1]);
+    mUp2.upsample(a[1], b[2], b[3]);
+    double* o = out + 8 * i;
+    for (int k = 0; k < 4; ++k)
+      mUp3.upsample(b[k], o[2 * k], o[2 * k + 1]);
   }
 }
 
-void Oversampler4x::downsample(const double* in, float* out, int n)
+void Oversampler::downsample(const double* in, float* out, int n)
 {
   for (int i = 0; i < n; ++i)
   {
-    const double a = mDown2.downsample(in[4 * i + 0], in[4 * i + 1]);
-    const double b = mDown2.downsample(in[4 * i + 2], in[4 * i + 3]);
-    out[i] = static_cast<float>(mDown1.downsample(a, b));
+    const double* x = in + 8 * i;
+    double b[4];
+    for (int k = 0; k < 4; ++k)
+      b[k] = mDown3.downsample(x[2 * k], x[2 * k + 1]);
+    const double a0 = mDown2.downsample(b[0], b[1]);
+    const double a1 = mDown2.downsample(b[2], b[3]);
+    out[i] = static_cast<float>(mDown1.downsample(a0, a1));
   }
 }
 

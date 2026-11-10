@@ -3,7 +3,7 @@
 // Celestial One amp DSP. Framework-independent: no iPlug2, no allocations in process().
 //
 // Signal chain (docs/PROJECT.md §3):
-//   input trim → [4x oversampled: preamp (3 triode-like stages) → tone stack → power amp with sag
+//   input trim → [8x oversampled: preamp (4 triode-like stages) → tone stack → power amp with sag
 //   and presence → output transformer] → cabinet (bypassable) → output level
 
 #include "celestial/Filters.h"
@@ -44,7 +44,7 @@ public:
   static constexpr float kMaxOutputDb = 12.0f;
 
   // Processing latency in samples at the host rate (from the oversampling filters).
-  static constexpr int kLatencySamples = Oversampler4x::kLatency;
+  static constexpr int kLatencySamples = Oversampler::kLatency;
 
   // Call before processing and whenever the sample rate changes. Not real-time safe.
   void prepare(double sampleRate);
@@ -61,7 +61,7 @@ public:
 
 private:
   static constexpr int kChunk = 8; // base-rate samples between control-rate updates (tone stack needs it this often to stay click-free)
-  static constexpr int kOs = Oversampler4x::kFactor;
+  static constexpr int kOs = Oversampler::kFactor;
 
   // Knob value smoothed at control rate (once per chunk).
   struct ControlSmoother
@@ -74,11 +74,12 @@ private:
 
   struct Preamp
   {
+    static constexpr int kStages = 4;
     OnePole inputHp;
-    Biquad bright, midPush;
-    TriodeShaper shaper1, shaper2, shaper3;
-    OnePole couple1, couple2, couple3; // coupling-cap high-passes (also remove shaper DC)
-    OnePole miller1, miller2, miller3; // stage bandwidth low-passes
+    Biquad bright, midPush, fizz;
+    std::array<TriodeShaper, kStages> shaper;
+    std::array<OnePole, kStages> couple; // coupling-cap high-passes (also remove shaper DC)
+    std::array<OnePole, kStages> miller; // stage bandwidth low-passes
     void prepare(double fs);
     void reset();
     double process(double x, double gainLin);
@@ -98,7 +99,7 @@ private:
 
   struct Cabinet
   {
-    std::array<Biquad, 6> sections;
+    std::array<Biquad, 7> sections;
     void prepare(double fs);
     void reset();
     double process(double x);
@@ -110,7 +111,7 @@ private:
   double mSampleRate = 48000.0;
   AmpParams mParams;
 
-  Oversampler4x mOversampler;
+  Oversampler mOversampler;
   Preamp mPreamp;
   ToneStack mToneStack;
   // Active EQ after the passive stack, driven by the same knobs: widens their range.

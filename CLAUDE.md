@@ -35,7 +35,7 @@ cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release # macOS
 cmake --build build                                     # also installs to ~/Library/Audio/Plug-Ins
 ctest --test-dir build --output-on-failure
 auval -v aufx Cel1 COne                                 # validate the AU (killall -9 AudioComponentRegistrar first if stale)
-build/tools/render/celestial-render in.wav out.wav --output -6
+build/tools/render/celestial-render in.wav out.wav --gain 7 --cab off   # knobs 0..10; --make-di di.wav makes a test DI
 ```
 
 Pre-commit hook: `scripts/hooks/pre-commit` (bash only, no deps). The user enables it with `git config core.hooksPath scripts/hooks`; keep it fast and dependency-free.
@@ -64,6 +64,9 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Mono processing: the first input channel in, copied to all outputs.
 - Results must not depend on host block size or crash at any sample rate (44.1–192 kHz). The tests enforce this: extend them when adding DSP blocks.
 - New DSP goes in `src/dsp/` as small, separately testable blocks, following the chain in docs/PROJECT.md §3.
+- Sound constants (stage gains, filter corners, cab EQ, output trim) live in the `voicing` namespace at the top of `src/dsp/src/AmpProcessor.cpp`. Tune there; report measured effects (THD vs gain, response vs knobs) rather than guessing.
+- The nonlinear part runs 4x oversampled. Control-rate updates happen every `kChunk` (8) samples aligned to an absolute sample counter, which is what keeps output identical for any host block size. Larger chunks make the tone stack click on fast knob moves (a test catches it).
+- Latency is `AmpProcessor::kLatencySamples` (35). `PLUG_LATENCY` in `config.h` must match (static_assert); `celestial-render` compensates it.
 
 ## Licensing rules
 

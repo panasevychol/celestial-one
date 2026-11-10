@@ -1,5 +1,7 @@
 add_library(celestial_dsp STATIC
   src/AmpProcessor.cpp
+  src/Oversampler.cpp
+  src/ToneStack.cpp
 )
 target_include_directories(celestial_dsp PUBLIC include)
 target_compile_features(celestial_dsp PUBLIC cxx_std_17)

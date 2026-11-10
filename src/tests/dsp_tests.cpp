@@ -1,10 +1,14 @@
 // DSP unit tests. No framework: each check prints a failure and the process exits non-zero.
 
 #include "celestial/AmpProcessor.h"
+#include "celestial/Oversampler.h"
+#include "celestial/ToneStack.h"
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
+#include <random>
 #include <vector>
 
 using namespace celestial;
@@ -21,7 +25,19 @@ int gFailures = 0;
     }                                                                     \
   } while (0)
 
-constexpr double kPi = 3.14159265358979323846;
+#define CHECK_MSG(cond, ...)                                              \
+  do {                                                                    \
+    if (!(cond)) {                                                        \
+      std::printf("FAIL %s:%d: %s | ", __FILE__, __LINE__, #cond);        \
+      std::printf(__VA_ARGS__);                                           \
+      std::printf("\n");                                                  \
+      ++gFailures;                                                        \
+    }                                                                     \
+  } while (0)
+
+using cd = std::complex<double>;
+
+// ---- helpers -------------------------------------------------------------------------------
 
 std::vector<float> sine(double sampleRate, double freq, double seconds, float amp)
 {
@@ -31,7 +47,23 @@ std::vector<float> sine(double sampleRate, double freq, double seconds, float am
   return v;
 }
 
-std::vector<float> render(const std::vector<float>& in, double sampleRate, AmpParams params, int blockSize)
+// A few decaying "plucked" partials: closer to a guitar DI than a pure sine.
+std::vector<float> pluck(double sampleRate, double seconds)
+{
+  std::vector<float> v(static_cast<size_t>(sampleRate * seconds));
+  const double f0 = 82.4;
+  for (size_t i = 0; i < v.size(); ++i)
+  {
+    const double t = i / sampleRate;
+    double x = 0;
+    for (int h = 1; h <= 8; ++h)
+      x += std::sin(2 * kPi * f0 * h * t) * std::exp(-t * (1.5 + h)) / h;
+    v[i] = static_cast<float>(0.4 * x);
+  }
+  return v;
+}
+
+std::vector<float> render(const std::vector<float>& in, double sampleRate, AmpParams params, int blockSize = 256)
 {
   AmpProcessor amp;
   amp.setParams(params);
@@ -58,78 +90,330 @@ float peak(const std::vector<float>& v)
   return p;
 }
 
+// Amplitude of one frequency over [start, end), Goertzel.
+double toneAmplitude(const std::vector<float>& v, double sampleRate, double freq, size_t start, size_t end)
+{
+  const double w = 2 * kPi * freq / sampleRate;
+  const double c = 2 * std::cos(w);
+  double s1 = 0, s2 = 0;
+  for (size_t i = start; i < end; ++i)
+  {
+    const double s0 = v[i] + c * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  const double re = s1 - s2 * std::cos(w), im = s2 * std::sin(w);
+  return 2.0 * std::sqrt(re * re + im * im) / double(end - start);
+}
+
+double thd(const std::vector<float>& v, double sampleRate, double f0, size_t start, size_t end)
+{
+  const double fund = toneAmplitude(v, sampleRate, f0, start, end);
+  double harm = 0;
+  for (int h = 2; h <= 10; ++h)
+  {
+    const double a = toneAmplitude(v, sampleRate, f0 * h, start, end);
+    harm += a * a;
+  }
+  return std::sqrt(harm) / std::max(fund, 1e-12);
+}
+
+double db(double x) { return 20.0 * std::log10(std::max(x, 1e-12)); }
+
+double maxStep(const std::vector<float>& v, size_t start, size_t end)
+{
+  double m = 0;
+  for (size_t i = std::max<size_t>(start, 1); i < end; ++i)
+    m = std::max(m, double(std::fabs(v[i] - v[i - 1])));
+  return m;
+}
+
+// Complex Gaussian elimination with partial pivoting.
+std::vector<cd> solve(std::vector<std::vector<cd>> A, std::vector<cd> b)
+{
+  const size_t n = b.size();
+  for (size_t c = 0; c < n; ++c)
+  {
+    size_t p = c;
+    for (size_t r = c + 1; r < n; ++r)
+      if (std::abs(A[r][c]) > std::abs(A[p][c])) p = r;
+    std::swap(A[c], A[p]);
+    std::swap(b[c], b[p]);
+    for (size_t r = 0; r < n; ++r)
+    {
+      if (r == c) continue;
+      const cd f = A[r][c] / A[c][c];
+      for (size_t k = c; k < n; ++k) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  for (size_t i = 0; i < n; ++i) b[i] /= A[i][i];
+  return b;
+}
+
+// Tone stack output voltage for 1 V input, by nodal analysis of the circuit drawn in ToneStack.h.
+cd toneStackByNodalAnalysis(double t, double l, double m, double freq)
+{
+  const ToneStack::Components c;
+  const cd s(0.0, 2 * kPi * freq);
+  // Unknown nodes: 0=T (treble top), 1=O (out), 2=B, 3=M, 4=A. Input node is driven at 1 V.
+  std::vector<std::vector<cd>> G(5, std::vector<cd>(5, 0.0));
+  std::vector<cd> rhs(5, 0.0);
+  const int IN = -1, GND = -2;
+  auto add = [&](int a, int b, cd y) {
+    auto stamp = [&](int i, int j, cd v) {
+      if (i >= 0 && j >= 0) G[i][j] += v;
+    };
+    stamp(a, a, y); stamp(b, b, y); stamp(a, b, -y); stamp(b, a, -y);
+    if (a == IN && b >= 0) rhs[b] += y; // known 1 V source on node a
+    if (b == IN && a >= 0) rhs[a] += y;
+    (void)GND;
+  };
+  auto R = [](double r) { return cd(1.0 / std::max(r, 1e-3), 0.0); };
+  add(IN, 0, s * c.C1);
+  add(0, 1, R((1 - t) * c.R1));
+  add(1, 2, R(t * c.R1));
+  add(IN, 4, R(c.R4));
+  add(4, 2, s * c.C2);
+  add(4, 3, s * c.C3);
+  add(2, 3, R(l * c.R2));
+  add(3, GND, R(m * c.R3));
+  return solve(G, rhs)[1];
+}
+
+cd evalAnalog(const ToneStack::Analog& h, double freq)
+{
+  const cd s(0.0, 2 * kPi * freq);
+  const cd num = h.b[0] + s * (h.b[1] + s * (h.b[2] + s * h.b[3]));
+  const cd den = h.a[0] + s * (h.a[1] + s * (h.a[2] + s * h.a[3]));
+  return num / den;
+}
+
+// ---- tests ---------------------------------------------------------------------------------
+
+void testToneStackMatchesCircuit()
+{
+  double worst = 0;
+  for (double t : {0.05, 0.5, 0.95})
+    for (double l : {0.05, 0.5, 0.95})
+      for (double m : {0.05, 0.5, 0.95})
+        for (double f : {40.0, 200.0, 1000.0, 5000.0, 15000.0})
+        {
+          const cd a = evalAnalog(ToneStack::analogCoefficients(t, l, m), f);
+          const cd b = toneStackByNodalAnalysis(t, l, m, f);
+          worst = std::max(worst, std::abs(a - b) / std::abs(b));
+        }
+  CHECK_MSG(worst < 1e-9, "max relative error %g", worst);
+}
+
+void testToneStackDigitalMatchesAnalog()
+{
+  const double fs = 192000.0;
+  for (double f : {100.0, 1000.0, 5000.0})
+  {
+    ToneStack ts;
+    ts.prepare(fs);
+    ts.setPositions(0.6, 0.3, 0.6);
+    const auto in = sine(fs, f, 0.5, 0.5f);
+    std::vector<float> out(in.size());
+    for (size_t i = 0; i < in.size(); ++i)
+      out[i] = static_cast<float>(ts.process(in[i]));
+    const double measured = toneAmplitude(out, fs, f, in.size() / 2, in.size()) / 0.5;
+    const double expected = std::abs(evalAnalog(ToneStack::analogCoefficients(0.6, 0.3, 0.6), f));
+    CHECK_MSG(std::fabs(db(measured) - db(expected)) < 0.1, "f=%g measured %.2f dB expected %.2f dB", f,
+              db(measured), db(expected));
+  }
+}
+
+void testOversamplerRoundTrip()
+{
+  const double fs = 48000.0;
+  for (double f : {1000.0, 15000.0})
+  {
+    Oversampler4x os;
+    const auto in = sine(fs, f, 0.1, 0.5f);
+    std::vector<double> hi(in.size() * 4);
+    std::vector<float> out(in.size());
+    os.upsample(in.data(), hi.data(), int(in.size()));
+    os.downsample(hi.data(), out.data(), int(in.size()));
+
+    double err = 0;
+    for (size_t i = 200; i < in.size(); ++i)
+      err = std::max(err, double(std::fabs(out[i] - in[i - Oversampler4x::kLatency])));
+    CHECK_MSG(err < (f < 10000 ? 1e-3 : 1e-2), "f=%g max error %g", f, err);
+  }
+  CHECK(AmpProcessor::kLatencySamples == 35);
+}
+
 void testFiniteAndBounded()
 {
+  AmpParams lo, hi, def;
+  lo.gain = lo.bass = lo.mid = lo.treble = lo.presence = lo.master = 0.f;
+  hi.gain = hi.bass = hi.mid = hi.treble = hi.presence = hi.master = 1.f;
+  hi.outputDb = AmpProcessor::kMaxOutputDb;
+  hi.inputDb = AmpProcessor::kMaxInputDb;
+
+  std::mt19937 rng(1);
+  std::uniform_real_distribution<float> uni(-1.f, 1.f);
+
   for (double sr : {44100.0, 48000.0, 96000.0, 192000.0})
   {
-    for (float outDb : {AmpProcessor::kMinOutputDb, 0.f, AmpProcessor::kMaxOutputDb})
-    {
-      AmpParams p;
-      p.outputDb = outDb;
-      const auto out = render(sine(sr, 440.0, 0.5, 1.0f), sr, p, 128);
-      CHECK(allFinite(out));
-      CHECK(peak(out) <= 10.f); // generous bound: +12 dB on a full-scale input is ~4x
-    }
+    std::vector<float> noise(static_cast<size_t>(sr * 0.3));
+    for (float& x : noise) x = uni(rng);
+    const auto hot = sine(sr, 110.0, 0.3, 2.0f); // +6 dBFS
+
+    for (const AmpParams& p : {lo, hi, def})
+      for (const std::vector<float>* in : {static_cast<const std::vector<float>*>(&noise), &hot})
+      {
+        const auto out = render(*in, sr, p, 128);
+        CHECK_MSG(allFinite(out), "sr=%g", sr);
+        CHECK_MSG(peak(out) < 8.f, "sr=%g peak=%g", sr, peak(out));
+      }
   }
 }
 
 void testSilenceInSilenceOut()
 {
   const std::vector<float> silence(48000, 0.f);
-  const auto out = render(silence, 48000.0, AmpParams{}, 64);
-  CHECK(peak(out) == 0.f);
-}
-
-void testUnityAtZeroDb()
-{
-  const auto in = sine(48000.0, 440.0, 0.2, 0.5f);
-  const auto out = render(in, 48000.0, AmpParams{}, 64);
-  float maxDiff = 0.f;
-  for (size_t i = 0; i < in.size(); ++i)
-    maxDiff = std::max(maxDiff, std::fabs(in[i] - out[i]));
-  CHECK(maxDiff < 1e-6f);
+  AmpParams p;
+  p.gain = 1.f;
+  CHECK(peak(render(silence, 48000.0, p, 64)) == 0.f);
 }
 
 void testBlockSizeIndependence()
 {
-  const auto in = sine(48000.0, 110.0, 0.5, 0.8f);
-  AmpParams p;
-  p.outputDb = -6.f;
-  const auto ref = render(in, 48000.0, p, 1);
+  const auto in = pluck(48000.0, 0.5);
+  const auto ref = render(in, 48000.0, AmpParams{}, 1);
   for (int bs : {16, 64, 333, 1024, 4096})
+    CHECK_MSG(render(in, 48000.0, AmpParams{}, bs) == ref, "block size %d", bs);
+}
+
+void testGainAddsDistortionGradually()
+{
+  const double fs = 48000.0;
+  const auto in = sine(fs, 220.0, 0.5, 0.3f);
+  double prev = -1;
+  for (float g : {0.f, 0.5f, 1.f})
   {
-    const auto out = render(in, 48000.0, p, bs);
-    CHECK(out == ref);
+    AmpParams p;
+    p.gain = g;
+    p.cabEnabled = false;
+    const double d = thd(render(in, fs, p), fs, 220.0, in.size() / 2, in.size());
+    CHECK_MSG(d > prev, "gain=%g thd=%g prev=%g", g, d, prev);
+    prev = d;
   }
 }
 
-void testParameterJumpIsSmooth()
+void testToneControls()
 {
-  // A constant input with an abrupt Output change must not step by more than a small amount per sample.
-  AmpProcessor amp;
-  amp.prepare(48000.0);
-  std::vector<float> in(4800, 0.5f), out(4800);
-  amp.process(in.data(), out.data(), 2400);
-  AmpParams p;
-  p.outputDb = AmpProcessor::kMaxOutputDb;
-  amp.setParams(p);
-  amp.process(in.data() + 2400, out.data() + 2400, 2400);
+  const double fs = 48000.0;
+  auto level = [&](double freq, auto setKnob, float value) {
+    AmpParams p;
+    p.gain = 0.f; // keep it nearly linear
+    p.cabEnabled = false;
+    setKnob(p, value);
+    const auto in = sine(fs, freq, 0.5, 0.05f);
+    return db(toneAmplitude(render(in, fs, p), fs, freq, in.size() / 2, in.size()));
+  };
+  struct Case { const char* name; double freq; void (*set)(AmpParams&, float); };
+  const Case cases[] = {
+    {"bass", 100.0, [](AmpParams& p, float v) { p.bass = v; }},
+    {"mid", 700.0, [](AmpParams& p, float v) { p.mid = v; }},
+    {"treble", 3000.0, [](AmpParams& p, float v) { p.treble = v; }},
+    {"presence", 6000.0, [](AmpParams& p, float v) { p.presence = v; }},
+  };
+  for (const Case& c : cases)
+  {
+    const double low = level(c.freq, c.set, 0.f), high = level(c.freq, c.set, 1.f);
+    CHECK_MSG(high - low > 3.0, "%s: %.1f dB -> %.1f dB at %g Hz", c.name, low, high, c.freq);
+  }
+}
 
-  float maxStep = 0.f;
-  for (size_t i = 1; i < out.size(); ++i)
-    maxStep = std::max(maxStep, std::fabs(out[i] - out[i - 1]));
-  CHECK(maxStep < 0.01f);
+void testInputTrimDrivesHarder()
+{
+  // +12 dB input must distort more than -12 dB at the same Gain (it drives the first stages).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 220.0, 0.5, 0.1f);
+  AmpParams lo, hi;
+  lo.gain = hi.gain = 0.3f;
+  lo.cabEnabled = hi.cabEnabled = false;
+  lo.inputDb = AmpProcessor::kMinInputDb;
+  hi.inputDb = AmpProcessor::kMaxInputDb;
+  const size_t a = in.size() / 2, b = in.size();
+  const double dLo = thd(render(in, fs, lo), fs, 220.0, a, b), dHi = thd(render(in, fs, hi), fs, 220.0, a, b);
+  CHECK_MSG(dHi > 2 * dLo, "thd at -12 dB %g, at +12 dB %g", dLo, dHi);
+}
+
+void testCabinetRollsOffHighs()
+{
+  const double fs = 48000.0;
+  const auto in = sine(fs, 8000.0, 0.3, 0.05f);
+  AmpParams on, off;
+  on.gain = off.gain = 0.f;
+  off.cabEnabled = false;
+  const size_t a = in.size() / 2, b = in.size();
+  const double dOn = db(toneAmplitude(render(in, fs, on), fs, 8000.0, a, b));
+  const double dOff = db(toneAmplitude(render(in, fs, off), fs, 8000.0, a, b));
+  CHECK_MSG(dOff - dOn > 12.0, "cab on %.1f dB, off %.1f dB", dOn, dOff);
+}
+
+void testParameterJumpsAreSmooth()
+{
+  // A steady tone; one control jumps mid-way. The sample-to-sample step right after the jump must
+  // not be much larger than in the steady states around it (no clicks or zipper noise).
+  const double fs = 48000.0;
+  const size_t n = size_t(fs);
+  const auto in = sine(fs, 220.0, 1.0, 0.3f);
+
+  struct Jump { const char* name; void (*apply)(AmpParams&); };
+  const Jump jumps[] = {
+    {"gain", [](AmpParams& p) { p.gain = 1.f; }},
+    {"master", [](AmpParams& p) { p.master = 1.f; }},
+    {"bass", [](AmpParams& p) { p.bass = 1.f; }},
+    {"treble", [](AmpParams& p) { p.treble = 1.f; }},
+    {"presence", [](AmpParams& p) { p.presence = 1.f; }},
+    {"input", [](AmpParams& p) { p.inputDb = AmpProcessor::kMaxInputDb; }},
+    {"output", [](AmpParams& p) { p.outputDb = AmpProcessor::kMaxOutputDb; }},
+    {"cab", [](AmpParams& p) { p.cabEnabled = false; }},
+  };
+  for (const Jump& j : jumps)
+  {
+    AmpParams p;
+    p.gain = 0.f;
+    p.bass = p.treble = p.presence = 0.f;
+    p.master = 0.3f;
+    AmpProcessor amp;
+    amp.setParams(p);
+    amp.prepare(fs);
+    std::vector<float> out(n);
+    amp.process(in.data(), out.data(), int(n / 2));
+    j.apply(p);
+    amp.setParams(p);
+    amp.process(in.data() + n / 2, out.data() + n / 2, int(n / 2));
+
+    const double before = maxStep(out, n / 4, n / 2);
+    const double during = maxStep(out, n / 2, n / 2 + size_t(fs * 0.2));
+    const double after = maxStep(out, n - size_t(fs * 0.2), n);
+    CHECK_MSG(during <= 1.5 * std::max(before, after) + 1e-4, "%s: before %g during %g after %g", j.name, before,
+              during, after);
+  }
 }
 
 } // namespace
 
 int main()
 {
+  testToneStackMatchesCircuit();
+  testToneStackDigitalMatchesAnalog();
+  testOversamplerRoundTrip();
   testFiniteAndBounded();
   testSilenceInSilenceOut();
-  testUnityAtZeroDb();
   testBlockSizeIndependence();
-  testParameterJumpIsSmooth();
+  testGainAddsDistortionGradually();
+  testToneControls();
+  testInputTrimDrivesHarder();
+  testCabinetRollsOffHighs();
+  testParameterJumpsAreSmooth();
 
   if (gFailures == 0)
     std::printf("all DSP tests passed\n");

@@ -12,6 +12,14 @@ const int kNumPresets = 1;
 enum EParams
 {
   kParamOutput = 0,
+  kParamGain,
+  kParamBass,
+  kParamMid,
+  kParamTreble,
+  kParamPresence,
+  kParamMaster,
+  kParamCab,
+  kParamInput,
   kNumParams
 };
 

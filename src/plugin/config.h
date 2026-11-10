@@ -29,7 +29,7 @@
 // Mono guitar in; mono or stereo (dual-mono) out.
 #define PLUG_CHANNEL_IO "1-1 1-2 2-2"
 
-#define PLUG_LATENCY 35 // oversampling filters; must equal celestial::AmpProcessor::kLatencySamples
+#define PLUG_LATENCY 0 // must equal celestial::AmpProcessor::kLatencySamples (IIR oversampling: none)
 #define PLUG_TYPE 0
 #define PLUG_DOES_MIDI_IN 0
 #define PLUG_DOES_MIDI_OUT 0

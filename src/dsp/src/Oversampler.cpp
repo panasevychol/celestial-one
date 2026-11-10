@@ -8,90 +8,60 @@ namespace celestial {
 
 namespace {
 
-// Zeroth-order modified Bessel function of the first kind (series), for the Kaiser window.
-double besselI0(double x)
+// Series terms of the elliptic-function based coefficient formula.
+double accNumerator(double q, int order, int c)
 {
-  double sum = 1.0, term = 1.0;
-  const double q = x * x / 4.0;
-  for (int k = 1; k < 50; ++k)
+  double acc = 0.0, term = 0.0;
+  int i = 0, sign = 1;
+  do
   {
-    term *= q / (double(k) * k);
-    sum += term;
-    if (term < 1e-12 * sum)
-      break;
-  }
-  return sum;
+    term = std::pow(q, double(i * (i + 1))) * std::sin((i * 2 + 1) * c * kPi / order) * sign;
+    acc += term;
+    sign = -sign;
+    ++i;
+  } while (std::fabs(term) > 1e-100 && i < 100);
+  return acc;
+}
+
+double accDenominator(double q, int order, int c)
+{
+  double acc = 0.0, term = 0.0;
+  int i = 1, sign = -1;
+  do
+  {
+    term = std::pow(q, double(i * i)) * std::cos(i * 2 * c * kPi / order) * sign;
+    acc += term;
+    sign = -sign;
+    ++i;
+  } while (std::fabs(term) > 1e-100 && i < 100);
+  return acc;
 }
 
 } // namespace
 
-template <int N>
-void HalfbandFir<N>::design(double beta)
+void designHalfband(double* coefs, int numCoefs, double transition)
 {
-  const int c = kDelay;
-  const double norm = besselI0(beta);
-  for (int i = 0; i < N; ++i)
+  double k = std::tan((1.0 - transition * 2.0) * kPi / 4.0);
+  k *= k;
+  const double kksqrt = std::pow(1.0 - k * k, 0.25);
+  const double e = 0.5 * (1.0 - kksqrt) / (1.0 + kksqrt);
+  const double e4 = e * e * e * e;
+  const double q = e * (1.0 + e4 * (2.0 + e4 * (15.0 + 150.0 * e4)));
+
+  const int order = numCoefs * 2 + 1;
+  for (int index = 0; index < numCoefs; ++index)
   {
-    const int n = i - c;
-    const double sinc = n == 0 ? 0.5 : std::sin(kPi * n / 2.0) / (kPi * n);
-    const double r = double(n) / c;
-    const double w = besselI0(beta * std::sqrt(std::max(0.0, 1.0 - r * r))) / norm;
-    mTaps[i] = sinc * w;
+    const int c = index + 1;
+    const double num = accNumerator(q, order, c) * std::pow(q, 0.25);
+    const double den = accDenominator(q, order, c) + 0.5;
+    const double ww = num / den;
+    const double wwsq = ww * ww;
+    const double x = std::sqrt((1.0 - wwsq * k) * (1.0 - wwsq / k)) / (1.0 + wwsq);
+    coefs[index] = (1.0 - x) / (1.0 + x);
   }
-  // Normalise DC gain to exactly 1.
-  double sum = 0.0;
-  for (double t : mTaps)
-    sum += t;
-  for (double& t : mTaps)
-    t /= sum;
-  reset();
 }
 
-template <int N>
-void HalfbandFir<N>::reset()
-{
-  mHistory.fill(0.0);
-  mPos = 0;
-}
-
-template <int N>
-double HalfbandFir<N>::push(double x)
-{
-  mPos = (mPos == 0) ? N - 1 : mPos - 1;
-  mHistory[mPos] = x;
-  mHistory[mPos + N] = x;
-  const double* h = &mHistory[mPos];
-  double acc = 0.0;
-  for (int i = 0; i < N; ++i)
-    acc += mTaps[i] * h[i];
-  return acc;
-}
-
-template <int N>
-void HalfbandFir<N>::upsample(double x, double& y0, double& y1)
-{
-  y0 = 2.0 * push(x);
-  y1 = 2.0 * push(0.0);
-}
-
-template <int N>
-double HalfbandFir<N>::downsample(double x0, double x1)
-{
-  const double y = push(x0);
-  push(x1);
-  return y;
-}
-
-template class HalfbandFir<63>;
-template class HalfbandFir<17>;
-
-Oversampler4x::Oversampler4x()
-{
-  mUp1.design(8.0);
-  mDown1.design(8.0);
-  mUp2.design(6.0);
-  mDown2.design(6.0);
-}
+Oversampler4x::Oversampler4x() = default;
 
 void Oversampler4x::reset()
 {

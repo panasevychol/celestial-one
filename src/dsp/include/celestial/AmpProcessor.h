@@ -113,6 +113,8 @@ private:
   Oversampler4x mOversampler;
   Preamp mPreamp;
   ToneStack mToneStack;
+  // Active EQ after the passive stack, driven by the same knobs: widens their range.
+  Biquad mToneBass, mToneMid, mToneTreble;
   PowerAmp mPowerAmp;
   Cabinet mCabinet;
 

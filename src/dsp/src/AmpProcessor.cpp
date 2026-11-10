@@ -24,12 +24,21 @@ constexpr double kStage3Gain = 6.0;
 constexpr double kBias1 = 0.25, kBias2 = -0.30, kBias3 = 0.30;
 constexpr double kCouple1Hz = 20.0, kCouple2Hz = 110.0, kCouple3Hz = 50.0; // stage 2 cuts lows for tightness
 constexpr double kMiller1Hz = 14000.0, kMiller2Hz = 9000.0, kMiller3Hz = 7000.0;
-constexpr double kGainMinDb = -40.0, kGainMaxDb = 20.0; // gain pot range
+// Gain pot: -34..+40 dB with a taper (dB = min + range * k^taper): fast rise from clean to crunch
+// in the lower half, then steadily more saturation. Measured target (196 Hz sine, cab off): 30% THD
+// from about -25 dBFS input at 5 and -50 dBFS at 10; gain 0 stays clean at normal playing levels.
+constexpr double kGainMinDb = -34.0, kGainMaxDb = 40.0, kGainTaper = 0.6;
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
 constexpr double kMasterMinDb = -36.0, kMasterMaxDb = 6.0;
-constexpr double kPresenceHz = 3500.0, kPresenceMaxDb = 9.0;
+constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 10.0;
+
+// Active EQ stacked on the passive tone stack (±dB at the knob extremes, 0 dB at noon), so the
+// knobs are clearly audible even after the distortion compresses everything.
+constexpr double kBassHz = 120.0, kBassRangeDb = 8.0;
+constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
+constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
 constexpr double kDepthHz = 90.0, kDepthDb = 2.0;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
 constexpr double kSagAmount = 0.6, kSagAttackMs = 8.0, kSagReleaseMs = 150.0;
@@ -56,7 +65,10 @@ double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
 // Audio-taper pot: resistance fraction for a knob position (≈10% at the midpoint).
 double audioTaper(double x) { return (std::pow(10.0, 2.0 * x) - 1.0) / 99.0; }
 
-double gainKnobToLin(double k) { return dbToLin(voicing::kGainMinDb + (voicing::kGainMaxDb - voicing::kGainMinDb) * k); }
+double gainKnobToLin(double k)
+{
+  return dbToLin(voicing::kGainMinDb + (voicing::kGainMaxDb - voicing::kGainMinDb) * std::pow(k, voicing::kGainTaper));
+}
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
@@ -207,6 +219,9 @@ void AmpProcessor::reset()
   mOversampler.reset();
   mPreamp.reset();
   mToneStack.reset();
+  mToneBass.reset();
+  mToneMid.reset();
+  mToneTreble.reset();
   mPowerAmp.reset();
   mCabinet.reset();
 
@@ -252,7 +267,13 @@ void AmpProcessor::updateControls()
   mMasterLinEnd = float(masterKnobToLin(mMaster.value));
 
   mToneStack.setPositions(mTreble.value, audioTaper(mBass.value), mMid.value);
-  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7, kPresenceMaxDb * mPresence.value,
+  const double fsOs = mSampleRate * kOs;
+  auto bipolar = [](float knob) { return 2.0 * (double(knob) - 0.5); }; // -1..+1, 0 at noon
+  mToneBass.design(Biquad::Type::LowShelf, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
+  mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mMid.value), fsOs);
+  mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(mTreble.value), fsOs);
+  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7,
+                            kPresenceMinDb + (kPresenceMaxDb - kPresenceMinDb) * mPresence.value,
                             mSampleRate * kOs);
 }
 
@@ -271,6 +292,7 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
 
     double x = mPreamp.process(os[i], gain);
     x = voicing::kToneStackMakeup * mToneStack.process(x);
+    x = mToneTreble.process(mToneMid.process(mToneBass.process(x)));
     os[i] = mPowerAmp.process(x, master);
   }
 

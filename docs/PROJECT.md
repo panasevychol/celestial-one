@@ -55,7 +55,7 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 Agreed with the user through a series of sketches (2026-11-10). Vector only: everything is drawn in code with iPlug2's IGraphics, no bitmaps. Geometry and colours live in `src/plugin/ui/Theme.h`.
 
 - **Layout:** the window is the amp stack itself, edge to edge: head on top, cabinet below, **equal heights**. Base size 820×496, scalable (corner resizer). No handle, no feet, no canvas around the stack.
-- **Tolex:** "Sapphire" blue (`#2d57a0`, highlights `#3d6ab8`, shadows `#224582`; chosen 2026-11-10 over the darker "Cobalt night" `#1f3160`) with a fine pebbled texture. Head and cab each have a **flat tolex frame (12 px) and a bevel (14 px)** sloping in to the panel / grille, lit from above (top face in shadow, bottom face catching light, corner seams).
+- **Tolex:** "Royal blue" (`#2a4a8c`, highlights `#3a5ca3`, shadows `#1f3a70`). Tried 2026-11-10: "Cobalt night" `#1f3160` (too dark) and "Sapphire" `#2d57a0` (too light on a bright screen) with a fine pebbled texture. Head and cab each have a **flat tolex frame (12 px) and a bevel (14 px)** sloping in to the panel / grille, lit from above (top face in shadow, bottom face catching light, corner seams).
 - **Head front panel:** dark (`#101318`) with a star field (~200 stars around the logo plus ~90 fainter ones behind the lettering; a few four-pointed sparkles), thin silver frame.
   - Logo "Celestial One" in **Uncial Antiqua** (SIL OFL), light ivory, vertically centred in the panel area above the controls, sized to end before the preset field.
   - Crest, right, on the same centre line: crescent moon (gold) with three small stars (gold, light blue, pink) on the panel colour, silver ring.

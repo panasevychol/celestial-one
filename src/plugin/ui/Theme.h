@@ -12,10 +12,10 @@ using iplug::igraphics::IRECT;
 
 // ---- colours -------------------------------------------------------------------------------
 namespace color {
-// Tolex "Sapphire"
-const IColor kTolex(255, 0x2d, 0x57, 0xa0);
-const IColor kTolexHi(255, 0x3d, 0x6a, 0xb8);
-const IColor kTolexLo(255, 0x22, 0x45, 0x82);
+// Tolex "Royal blue"
+const IColor kTolex(255, 0x2a, 0x4a, 0x8c);
+const IColor kTolexHi(255, 0x3a, 0x5c, 0xa3);
+const IColor kTolexLo(255, 0x1f, 0x3a, 0x70);
 // Head panel
 const IColor kPanel(255, 0x10, 0x13, 0x18);
 const IColor kPanelFrame(255, 0x8f, 0x93, 0x99);

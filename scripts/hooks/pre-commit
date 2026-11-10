@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Light pre-commit checks. No dependencies beyond git + bash (works in Git Bash on Windows).
+# Enable once per clone:   git config core.hooksPath scripts/hooks
+# Skip in an emergency:    git commit --no-verify
+set -uo pipefail
+
+fail=0
+error() { echo "pre-commit: $*" >&2; fail=1; }
+
+# 1. Whitespace errors and leftover conflict markers in staged changes.
+if ! git diff --cached --check --diff-filter=ACMR -- . ':(exclude)*.md' >&2; then
+  error "fix the whitespace errors / conflict markers above"
+fi
+
+# 2. No big files (keeps the repo small; IRs, renders etc. don't belong in git).
+max_kb=1024
+while IFS= read -r -d '' path; do
+  size=$(git cat-file -s ":$path" 2>/dev/null || echo 0)
+  if [ "$size" -gt $((max_kb * 1024)) ]; then
+    error "$path is $((size / 1024)) KB (limit ${max_kb} KB)"
+  fi
+done < <(git diff --cached --name-only --diff-filter=AM -z)
+
+# 3. No build output.
+if git diff --cached --name-only --diff-filter=A | grep -qE '^(build[^/]*|dist)/'; then
+  error "build output is staged (build*/ or dist/)"
+fi
+
+# 4. Plugin IDs are final: changing them breaks users' DAW projects.
+staged() { git show ":$1" 2>/dev/null; }
+config=$(git ls-files -- '*plugin/config.h' | head -1)
+au_plist=$(git ls-files -- '*plugin/resources/CelestialOne-AU-Info.plist' | head -1)
+if [ -n "$config" ]; then
+  staged "$config" | grep -q "PLUG_UNIQUE_ID 'Cel1'" || error "PLUG_UNIQUE_ID in $config must stay 'Cel1'"
+  staged "$config" | grep -q "PLUG_MFR_ID 'COne'"    || error "PLUG_MFR_ID in $config must stay 'COne'"
+fi
+if [ -n "$au_plist" ]; then
+  staged "$au_plist" | grep -q "<string>Cel1</string>" || error "AU subtype in $au_plist must stay Cel1"
+  staged "$au_plist" | grep -q "<string>COne</string>" || error "AU manufacturer in $au_plist must stay COne"
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "pre-commit: commit blocked (bypass with --no-verify if you really mean it)" >&2
+fi
+exit "$fail"

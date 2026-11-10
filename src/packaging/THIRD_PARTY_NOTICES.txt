@@ -1,0 +1,12 @@
+Celestial One includes software from the following projects:
+
+iPlug 2 — https://github.com/iPlug2/iPlug2
+  zlib-style license. Copyright (C) the iPlug 2 Developers.
+  Includes WDL (Cockos, zlib-style) and NanoVG (zlib).
+
+VST 3 SDK — https://github.com/steinbergmedia/vst3sdk
+  MIT License. Copyright (c) 2025, Steinberg Media Technologies GmbH.
+  VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+Roboto font — https://github.com/googlefonts/roboto
+  Apache License 2.0. Copyright Google LLC.

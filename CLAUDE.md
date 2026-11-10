@@ -8,7 +8,7 @@ Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a b
 
 ## Git: hands off
 
-**The user does all git operations themselves** (commit, push, branch, tag, merge, stash, reset, submodule updates that change the pinned commit). Never run state-changing git commands. Read-only commands (`git status`, `git diff`, `git log`, `git describe`) are fine. When work is done, say what changed and let the user commit.
+**The user does all git operations themselves** (commit, push, branch, tag, merge, stash, reset, submodule updates that change the pinned commit). Never run state-changing git commands. Read-only commands (`git status`, `git diff`, `git log`, `git describe`) and read-only `gh` (viewing PRs, checks, run logs) are fine; never comment, review, merge or edit on GitHub. When work is done, say what changed and let the user commit.
 
 ## Layout
 
@@ -44,8 +44,7 @@ Windows (CI only for now): `cmake -S src -B build -A x64 && cmake --build build 
 
 Use `-DIPLUG_DEPLOY_PLUGINS=OFF` for builds that must not touch the user's plugin folders (e.g. throwaway universal builds). `-DCELESTIAL_BUILD_PLUGIN=OFF` builds only DSP, tools and tests.
 
-**Local machine quirk (macOS):** a stale 2021 Command Line Tools folder (`/Library/Developer/CommandLineTools/usr/include/c++`) may shadow libc++ headers, so `<cstdio>` etc. are "not found". The fix is the user's (`sudo rm -rf` that folder). As a workaround configure with
-`-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"` and the same for `CMAKE_OBJCXX_FLAGS`. Never commit this workaround.
+If `<cstdio>`-style headers are "not found" on macOS, a stale Command Line Tools folder (`/Library/Developer/CommandLineTools/usr/include/c++`) is shadowing libc++; the fix (`sudo rm -rf` it) is the user's. It was fixed on the main dev Mac on 2026-11-10.
 
 There is no Windows machine here: Windows changes are verified only by CI. Say so when reporting.
 

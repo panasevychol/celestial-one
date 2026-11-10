@@ -191,7 +191,19 @@ PresetRef PresetSelector::current() const
     return {PresetRef::kFactory, f};
   if (const int u = mCb.matchingUser(); u >= 0)
     return {PresetRef::kUser, u};
-  return mLast;
+  if (mLastKind == PresetRef::kFactory)
+    return {PresetRef::kFactory, mLastFactory};
+  if (mLastKind == PresetRef::kUser)
+    if (const int idx = mCb.userIndexOf(mLastUserName); idx >= 0)
+      return {PresetRef::kUser, idx};
+  return {};
+}
+
+void PresetSelector::remember(PresetRef ref)
+{
+  mLastKind = ref.kind;
+  mLastFactory = ref.kind == PresetRef::kFactory ? ref.idx : -1;
+  mLastUserName = ref.kind == PresetRef::kUser ? nameOf(ref) : std::string();
 }
 
 bool PresetSelector::isEdited() const
@@ -222,14 +234,26 @@ void PresetSelector::Draw(IGraphics& g)
   g.DrawLine(arrow, r.R - 11.f, cy - 4.f, r.R - 7.f, cy, nullptr, 1.4f);
   g.DrawLine(arrow, r.R - 7.f, cy, r.R - 11.f, cy + 4.f, nullptr, 1.4f);
 
-  const PresetRef cur = current();
-  std::string name = nameOf(cur);
-  if (name.empty())
-    name = "Custom";
-  else if (isEdited())
-    name += " *";
-  g.DrawText(IText(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle), name.c_str(),
+  mShown = displayText();
+  g.DrawText(IText(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle), mShown.c_str(),
              r.GetReducedFromLeft(kArrowWidth).GetReducedFromRight(kArrowWidth));
+}
+
+std::string PresetSelector::displayText() const
+{
+  const int factory = mCb.matchingFactory();
+  const int user = factory < 0 ? mCb.matchingUser() : -1;
+  if (factory >= 0)
+    return mCb.factoryName(factory);
+  if (user >= 0)
+    return mCb.userName(user);
+  const std::string last = nameOf(current());
+  return last.empty() ? std::string("Custom") : last + " *";
+}
+
+bool PresetSelector::IsDirty()
+{
+  return IControl::IsDirty() || displayText() != mShown;
 }
 
 void PresetSelector::choose(PresetRef ref)
@@ -240,7 +264,7 @@ void PresetSelector::choose(PresetRef ref)
     mCb.applyUser(ref.idx);
   else
     return;
-  mLast = ref;
+  remember(ref);
   SetDirty(false);
 }
 
@@ -260,7 +284,7 @@ void PresetSelector::save()
 {
   const PresetRef cur = current();
   if (cur.kind == PresetRef::kUser && mCb.saveUser(cur.idx))
-    mLast = cur;
+    remember(cur);
 }
 
 void PresetSelector::startSaveAs()
@@ -280,7 +304,7 @@ void PresetSelector::OnTextEntryCompletion(const char* str, int)
     return;
   const int idx = mCb.saveAs(str);
   if (idx >= 0)
-    mLast = {PresetRef::kUser, idx};
+    remember({PresetRef::kUser, idx});
   SetDirty(false);
 }
 
@@ -395,6 +419,7 @@ void PresetMenu::Draw(IGraphics& g)
   g.DrawRoundRect(color::kPanelFrame, mPanel, 4.f, nullptr, 1.f);
 
   const PresetRef cur = mSelector.current();
+  g.PathClipRegion(mPanel.GetPadded(-1.f)); // half-scrolled rows must not spill out of the panel
   const IText header(9.5f, color::kLabelDim, font::kLabel, EAlign::Near, EVAlign::Middle);
   const IText item(12.f, color::kLabel, font::kLabel, EAlign::Near, EVAlign::Middle);
   for (int i = 0; i < int(mRows.size()); ++i)
@@ -430,6 +455,7 @@ void PresetMenu::Draw(IGraphics& g)
       }
     }
   }
+  g.PathClipRegion();
 }
 
 void PresetMenu::OnMouseOver(float x, float y, const IMouseMod& mod)

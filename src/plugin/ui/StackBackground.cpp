@@ -304,9 +304,9 @@ void StackBackground::drawTunerStrip(IGraphics& g)
                centre ? 1.6f : 1.f);
   }
 
-  const IText small(9.f, color::kLabelDim, font::kLabel, EAlign::Center, EVAlign::Middle);
-  g.DrawText(small, "FINE", IRECT(kFineX0 - 52.f, kFineY - 4.f, kFineX0 - 12.f, kFineY + 10.f));
-  g.DrawText(small, "\xC2\xB1" "10\xC2\xA2", IRECT(kFineX1 + 10.f, kFineY - 4.f, kFineX1 + 50.f, kFineY + 10.f));
+  const IText smallText(9.f, color::kLabelDim, font::kLabel, EAlign::Center, EVAlign::Middle);
+  g.DrawText(smallText, "FINE", IRECT(kFineX0 - 52.f, kFineY - 4.f, kFineX0 - 12.f, kFineY + 10.f));
+  g.DrawText(smallText, "\xC2\xB1" "10\xC2\xA2", IRECT(kFineX1 + 10.f, kFineY - 4.f, kFineX1 + 50.f, kFineY + 10.f));
 }
 
 void StackBackground::Draw(IGraphics& g)

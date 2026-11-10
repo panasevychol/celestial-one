@@ -72,6 +72,7 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
     pGraphics->LoadFont(font::kLabel, ROBOTO_FN);
     pGraphics->LoadFont(font::kLogo, UNCIAL_FN);
     pGraphics->AttachCornerResizer(EUIResizerMode::Scale, false);
+    pGraphics->EnableMouseOver(true); // off by default in iPlug2; knob values and menu highlight need it
 
     pGraphics->AttachControl(
       new StackBackground(pGraphics->GetBounds(), [this] { return GetParam(kParamTuner)->Bool(); }), kTagBackground);
@@ -96,7 +97,12 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
     presets.userName = [this](int i) { return mUserPresets.presets()[size_t(i)].name; };
     presets.matchingUser = [this] { return MatchingUserPreset(); };
     presets.applyUser = [this](int i) { ApplyUserPresetFromUI(i); };
-    presets.saveUser = [this](int i) { return mUserPresets.save(mUserPresets.presets()[size_t(i)].name, CurrentPresetValues()) >= 0; };
+    presets.saveUser = [this](int i) {
+      if (i < 0 || i >= int(mUserPresets.presets().size()))
+        return false;
+      return mUserPresets.save(mUserPresets.presets()[size_t(i)].name, CurrentPresetValues()) >= 0;
+    };
+    presets.userIndexOf = [this](const std::string& name) { return mUserPresets.indexOf(name); };
     presets.saveAs = [this](const std::string& name) { return mUserPresets.save(name, CurrentPresetValues()); };
     mUserPresets.refresh(); // pick up presets saved by other instances
     auto* presetSelector = new PresetSelector(layout::kPresetField, presets);

@@ -19,7 +19,7 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | `src/CMakeLists.txt` | Top-level CMake project (`cmake -S src`). `CELESTIAL_REPO_ROOT` points at the repo root |
 | `src/dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. `celestial::AmpProcessor` is the entry point |
 | `src/plugin/` | Thin iPlug2 wrapper: parameters, UI, `config.h` (plugin identity) |
-| `src/plugin/ui/` | Custom UI drawn in code: `Theme.h` (colours, fonts, layout in base 820x470 coordinates), `StackBackground` (static art, cached layer), `Controls` (knob, switch, tuner display) |
+| `src/plugin/ui/` | Custom UI drawn in code: `Theme.h` (colours, fonts, layout in base 820x496 coordinates), `StackBackground` (static art, cached layer), `Controls` (knob, switch, tuner display) |
 | `src/plugin/resources/` | AU/VST3 plists, fonts, `main.rc`. iPlug2 requires these at this path |
 | `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
 | `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
@@ -51,6 +51,7 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 
 ## UI rules
 
+- Windows SDK headers define macros such as `small`, `near`, `far`, `min`, `max`: never use them as identifiers (a variable named `small` broke the MSVC build once).
 - Vector only, drawn with IGraphics in code; the agreed design is docs/PROJECT.md §5. Geometry and colours come from `ui/Theme.h`, not magic numbers in controls.
 - Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/plugin/CMakeLists.txt` (macOS bundle) **and** (2) in `src/plugin/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
 - Amp and tuner controls live in the `amp` / `tuner` control groups; `ApplyTunerModeToUI()` shows one and hides the other.

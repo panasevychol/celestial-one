@@ -48,6 +48,7 @@ void PitchDetector::reset()
   mAntiAlias2.reset();
   mBuffer.fill(0.f);
   mWrite = mFilled = mSinceAnalysis = mPhase = 0;
+  mNextLag = 0;
   mLatest = {};
 }
 
@@ -64,51 +65,72 @@ bool PitchDetector::process(const float* in, int numSamples)
     mBuffer[mWrite] = float(x);
     mWrite = (mWrite + 1) % kBufferSize;
     mFilled = std::min(mFilled + 1, kBufferSize);
+
+    // Keep any analysis in progress moving: a few lags per decimated sample, so the work is
+    // spread evenly over time instead of landing in one audio callback.
+    if (mNextLag > 0 && advanceAnalysis())
+      updated = true;
+
     if (++mSinceAnalysis >= kHop && mFilled == kBufferSize)
     {
       mSinceAnalysis = 0;
-      analyse();
-      updated = true;
+      if (startAnalysis())
+        updated = true; // silence: result is immediate
     }
   }
   return updated;
 }
 
-void PitchDetector::analyse()
+bool PitchDetector::startAnalysis()
 {
-  // Most recent kWindow + kMaxLag samples, oldest first: x[t] = buffer[start + t].
-  constexpr int kSpan = kWindow + kMaxLag;
+  // Snapshot the most recent kSpan samples, oldest first, into a contiguous array.
   const int start = (mWrite - kSpan + kBufferSize) % kBufferSize;
-  auto x = [&](int t) { return mBuffer[(start + t) % kBufferSize]; };
+  for (int t = 0; t < kSpan; ++t)
+    mSpan[t] = mBuffer[(start + t) % kBufferSize];
 
   double energy = 0;
   for (int t = 0; t < kWindow; ++t)
-  {
-    mFrame[t] = x(t);
-    energy += double(mFrame[t]) * mFrame[t];
-  }
-  PitchEstimate est;
+    energy += double(mSpan[t]) * mSpan[t];
   if (std::sqrt(energy / kWindow) < kMinRms)
   {
-    mLatest = est;
-    return;
+    mLatest = {};
+    mNextLag = 0;
+    return true;
   }
-
-  // Difference function and its cumulative-mean-normalised form (YIN steps 2-3).
   mDiff[0] = 1.f;
-  double running = 0;
-  for (int tau = 1; tau <= kMaxLag; ++tau)
+  mRunning = 0.0;
+  mNextLag = 1;
+  return false;
+}
+
+bool PitchDetector::advanceAnalysis()
+{
+  // Difference function and its cumulative-mean-normalised form (YIN steps 2-3).
+  for (int step = 0; step < kLagsPerSample && mNextLag <= kMaxLag; ++step, ++mNextLag)
   {
-    double d = 0;
+    const int tau = mNextLag;
+    const float* a = mSpan.data();
+    const float* b = mSpan.data() + tau;
+    float d = 0.f; // contiguous float loop: vectorises
     for (int t = 0; t < kWindow; ++t)
     {
-      const double delta = double(mFrame[t]) - x(t + tau);
+      const float delta = a[t] - b[t];
       d += delta * delta;
     }
     mRawDiff[tau] = d;
-    running += d;
-    mDiff[tau] = running > 0 ? float(d * tau / running) : 1.f;
+    mRunning += d;
+    mDiff[tau] = mRunning > 0 ? float(double(d) * tau / mRunning) : 1.f;
   }
+  if (mNextLag <= kMaxLag)
+    return false;
+  mNextLag = 0;
+  finishAnalysis();
+  return true;
+}
+
+void PitchDetector::finishAnalysis()
+{
+  PitchEstimate est;
 
   // Absolute threshold (step 4): first dip below the threshold, then walk to its minimum.
   const int minLag = int(mRate / kMaxHz), maxLag = std::min(kMaxLag - 1, int(mRate / kMinHz));

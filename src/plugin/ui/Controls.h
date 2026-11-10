@@ -73,6 +73,7 @@ struct PresetCallbacks
   std::function<void(int)> applyFactory, applyUser;
   std::function<bool(int)> saveUser;                   // overwrite user preset i with the current settings
   std::function<int(const std::string&)> saveAs;       // new/overwritten user preset index, or -1
+  std::function<int(const std::string&)> userIndexOf;  // user preset index by name, or -1
 };
 
 struct PresetRef
@@ -97,8 +98,8 @@ public:
   void OnMouseOver(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
   void OnMouseOut() override;
   void OnTextEntryCompletion(const char* str, int valIdx) override;
-  // Redraw every frame so automation/host preset changes show up without extra plumbing.
-  bool IsDirty() override { return true; }
+  // Redraw only when what the field shows changes (also catches host automation / preset changes).
+  bool IsDirty() override;
 
   // Used by the menu.
   const PresetCallbacks& callbacks() const { return mCb; }
@@ -115,7 +116,14 @@ private:
 
   PresetCallbacks mCb;
   PresetMenu* mMenu = nullptr;
-  PresetRef mLast;
+  // Last preset chosen or saved. User presets are remembered by name: their indices shift when
+  // presets are added or removed (also by other plugin instances).
+  PresetRef::Kind mLastKind = PresetRef::kNone;
+  int mLastFactory = -1;
+  std::string mLastUserName;
+  void remember(PresetRef ref);
+  std::string mShown; // text drawn last time
+  std::string displayText() const;
 };
 
 // Drop-down list under the preset field, same width. Covers the whole window while open so a

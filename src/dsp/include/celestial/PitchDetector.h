@@ -1,8 +1,9 @@
 #pragma once
 
 // Monophonic pitch detection for the built-in tuner (YIN, de Cheveigné & Kawahara 2002).
-// The input is low-passed and decimated to ~12 kHz, then analysed every ~20 ms.
-// Real-time safe: all buffers are fixed-size members.
+// The input is low-passed and decimated to ~12 kHz, then analysed every ~20 ms. Each analysis is
+// spread over the following ~20 ms (a few lags per sample), so no single audio callback pays for
+// a whole analysis. Real-time safe: all buffers are fixed-size members.
 
 #include "celestial/Filters.h"
 
@@ -37,6 +38,10 @@ public:
   static constexpr int kWindow = 512;      // YIN integration window
   static constexpr int kMaxLag = 480;      // lowest detectable ≈ 25 Hz at 12 kHz
   static constexpr int kHop = 256;         // analysis interval (decimated samples)
+  static constexpr int kSpan = kWindow + kMaxLag;
+  // Lags computed per decimated sample; must finish an analysis before the next one starts.
+  static constexpr int kLagsPerSample = 2;
+  static_assert(kMaxLag <= kLagsPerSample * kHop, "analysis would not finish within one hop");
 
   void prepare(double sampleRate);
   void reset();
@@ -46,7 +51,9 @@ public:
   const PitchEstimate& latest() const { return mLatest; }
 
 private:
-  void analyse();
+  bool startAnalysis();   // true if the result is already known (silence)
+  bool advanceAnalysis(); // true when the analysis has just finished
+  void finishAnalysis();
 
   double mRate = 12000.0; // decimated rate
   int mDecimation = 4;
@@ -58,9 +65,11 @@ private:
   int mFilled = 0;
   int mSinceAnalysis = 0;
 
-  std::array<float, kWindow> mFrame{};
+  std::array<float, kSpan> mSpan{}; // contiguous snapshot being analysed
+  int mNextLag = 0;                  // 0 = idle, else next lag to compute
+  double mRunning = 0.0;
   std::array<float, kMaxLag + 1> mDiff{};    // cumulative-mean-normalised difference
-  std::array<double, kMaxLag + 2> mRawDiff{}; // raw difference, for sub-sample interpolation
+  std::array<float, kMaxLag + 2> mRawDiff{}; // raw difference, for sub-sample interpolation
   PitchEstimate mLatest;
 };
 

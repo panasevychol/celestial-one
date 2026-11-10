@@ -47,9 +47,16 @@ UserPresetStore::UserPresetStore(std::string directory)
 
 std::string UserPresetStore::defaultDirectory()
 {
-  WDL_String base;
-  iplug::AppSupportPath(base);
-  return fromPath(toPath(base.Get()) / "CelestialOne" / "Presets");
+  try
+  {
+    WDL_String base;
+    iplug::AppSupportPath(base);
+    return fromPath(toPath(base.Get()) / "CelestialOne" / "Presets");
+  }
+  catch (...)
+  {
+    return {}; // no folder: user presets are simply unavailable
+  }
 }
 
 std::string UserPresetStore::sanitize(const std::string& name)
@@ -64,43 +71,71 @@ std::string UserPresetStore::sanitize(const std::string& name)
   const auto first = out.find_first_not_of(" .");
   const auto last = out.find_last_not_of(" .");
   out = first == std::string::npos ? std::string() : out.substr(first, last - first + 1);
-  if (out.size() > 40)
-    out.resize(40);
+  if (out.size() > kMaxNameBytes)
+  {
+    // Cut on a UTF-8 character boundary (never inside a multi-byte letter, e.g. Cyrillic).
+    size_t n = kMaxNameBytes;
+    while (n > 0 && (static_cast<unsigned char>(out[n]) & 0xC0) == 0x80)
+      --n;
+    out.resize(n);
+    const auto end = out.find_last_not_of(" .");
+    out.resize(end == std::string::npos ? 0 : end + 1);
+  }
   return out;
+}
+
+int UserPresetStore::indexOf(const std::string& name) const
+{
+  // Case-insensitive, like the macOS and Windows file systems.
+  const std::string key = lower(name);
+  for (size_t i = 0; i < mPresets.size(); ++i)
+    if (lower(mPresets[i].name) == key)
+      return int(i);
+  return -1;
 }
 
 void UserPresetStore::refresh()
 {
   mPresets.clear();
-  std::error_code ec;
-  const fs::path dir = toPath(mDir);
-  if (!fs::is_directory(dir, ec))
+  if (mDir.empty())
     return;
-
-  for (const auto& entry : fs::directory_iterator(dir, ec))
+  try
   {
-    if (!entry.is_regular_file(ec) || entry.path().extension() != kExtension)
-      continue;
-    std::ifstream in(entry.path());
-    std::string line;
-    if (!std::getline(in, line) || line.rfind(kHeader, 0) != 0)
-      continue;
+    std::error_code ec;
+    const fs::path dir = toPath(mDir);
+    if (!fs::is_directory(dir, ec))
+      return;
 
-    Preset p;
-    p.name = fromPath(entry.path().stem());
-    while (std::getline(in, line))
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
     {
-      const auto eq = line.find('=');
-      if (eq == std::string::npos)
+      const fs::directory_entry& entry = *it;
+      if (!entry.is_regular_file(ec) || entry.path().extension() != kExtension)
         continue;
-      // Parse with the classic locale: std::stod would read "0,5" in some locales.
-      std::istringstream num(line.substr(eq + 1));
-      num.imbue(std::locale::classic());
-      double v = 0.0;
-      if (num >> v)
-        p.values[line.substr(0, eq)] = v;
+      std::ifstream in(entry.path());
+      std::string line;
+      if (!std::getline(in, line) || line.rfind(kHeader, 0) != 0)
+        continue;
+
+      Preset p;
+      p.name = fromPath(entry.path().stem());
+      while (std::getline(in, line))
+      {
+        const auto eq = line.find('=');
+        if (eq == std::string::npos)
+          continue;
+        // Parse with the classic locale: std::stod would read "0,5" in some locales.
+        std::istringstream num(line.substr(eq + 1));
+        num.imbue(std::locale::classic());
+        double v = 0.0;
+        if (num >> v)
+          p.values[line.substr(0, eq)] = v;
+      }
+      mPresets.push_back(std::move(p));
     }
-    mPresets.push_back(std::move(p));
+  }
+  catch (...)
+  {
+    // A broken file name or a file system error must never take the host down; keep what we read.
   }
   std::sort(mPresets.begin(), mPresets.end(),
             [](const Preset& a, const Preset& b) { return lower(a.name) < lower(b.name); });
@@ -108,32 +143,40 @@ void UserPresetStore::refresh()
 
 int UserPresetStore::save(const std::string& rawName, const Values& values)
 {
-  const std::string name = sanitize(rawName);
-  if (name.empty())
+  std::string name = sanitize(rawName);
+  if (name.empty() || mDir.empty())
     return -1;
+  // Saving "lead" over an existing "Lead" overwrites that file (same file on macOS/Windows),
+  // so keep its spelling.
+  if (const int existing = indexOf(name); existing >= 0)
+    name = mPresets[size_t(existing)].name;
 
-  std::error_code ec;
-  const fs::path dir = toPath(mDir);
-  fs::create_directories(dir, ec);
-  std::ofstream out(dir / toPath(name + kExtension), std::ios::trunc);
-  if (!out)
-    return -1;
-  out << kHeader << "\n";
-  std::ostringstream num;
-  num.imbue(std::locale::classic());
-  for (const auto& [param, value] : values)
+  try
   {
-    num.str("");
-    num << value;
-    out << param << "=" << num.str() << "\n";
+    std::error_code ec;
+    const fs::path dir = toPath(mDir);
+    fs::create_directories(dir, ec);
+    std::ofstream out(dir / toPath(name + kExtension), std::ios::trunc);
+    if (!out)
+      return -1;
+    out << kHeader << "\n";
+    std::ostringstream num;
+    num.imbue(std::locale::classic());
+    for (const auto& [param, value] : values)
+    {
+      num.str("");
+      num << value;
+      out << param << "=" << num.str() << "\n";
+    }
+    out.close();
+    if (!out)
+      return -1;
   }
-  out.close();
-  if (!out)
+  catch (...)
+  {
     return -1;
+  }
 
   refresh();
-  for (size_t i = 0; i < mPresets.size(); ++i)
-    if (mPresets[i].name == name)
-      return int(i);
-  return -1;
+  return indexOf(name);
 }

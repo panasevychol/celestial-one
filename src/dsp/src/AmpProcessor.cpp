@@ -13,21 +13,24 @@ namespace {
 // ---------------------------------------------------------------------------------------------
 namespace voicing {
 // Preamp
-constexpr double kInputHpHz = 40.0;      // tightens the low end before the first stage
-constexpr double kBrightHz = 2000.0;     // treble lift into the gain pot (bright cap)
-constexpr double kBrightDb = 3.0;
-constexpr double kMidPushHz = 750.0;     // mid-forward character before the tone stack
+constexpr double kInputHpHz = 90.0;       // tightens the low end before the first stage
+constexpr double kBrightHz = 1500.0;     // treble lift into the gain pot (bright cap)
+constexpr double kBrightDb = 5.0;  // upper-mid bite into the gain stages ("metallic" edge)
+constexpr double kMidPushHz = 1100.0;     // mid-forward character before the tone stack
 constexpr double kMidPushDb = 3.0;
 constexpr double kStage1Gain = 2.0;
-constexpr double kStage2Gain = 10.0;
+constexpr double kStage2Gain = 6.0;
 constexpr double kStage3Gain = 6.0;
-constexpr double kBias1 = 0.25, kBias2 = -0.30, kBias3 = 0.30;
-constexpr double kCouple1Hz = 20.0, kCouple2Hz = 110.0, kCouple3Hz = 50.0; // stage 2 cuts lows for tightness
-constexpr double kMiller1Hz = 14000.0, kMiller2Hz = 9000.0, kMiller3Hz = 7000.0;
-// Gain pot: -34..+40 dB with a taper (dB = min + range * k^taper): fast rise from clean to crunch
-// in the lower half, then steadily more saturation. Measured target (196 Hz sine, cab off): 30% THD
-// from about -25 dBFS input at 5 and -50 dBFS at 10; gain 0 stays clean at normal playing levels.
-constexpr double kGainMinDb = -34.0, kGainMaxDb = 40.0, kGainTaper = 0.6;
+// Later stages nearly symmetric: odd harmonics read as tight and aggressive; strong asymmetry
+// (even harmonics + bias shift under heavy drive) sounded fat and farty at high gain.
+constexpr double kBias1 = 0.25, kBias2 = -0.15, kBias3 = 0.12;
+// Coupling high-passes keep lows out of the high-gain stages: tight, no low-end mud or flub.
+constexpr double kCouple1Hz = 20.0, kCouple2Hz = 220.0, kCouple3Hz = 120.0;
+constexpr double kMiller1Hz = 14000.0, kMiller2Hz = 9000.0, kMiller3Hz = 8000.0;
+// Gain pot: -34..+24 dB with a taper (dB = min + range * k^taper). Measured (440 Hz sine, cab
+// off): 30% THD from about -22 dBFS input at 5 and -48 dBFS at 10; gain 0 stays clean.
+// History 2026-11-10: -40..+20 linear was too little at 5; -34..+40 (k^0.6) far too much.
+constexpr double kGainMinDb = -34.0, kGainMaxDb = 24.0, kGainTaper = 0.85;
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
@@ -39,16 +42,16 @@ constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 1
 constexpr double kBassHz = 120.0, kBassRangeDb = 8.0;
 constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
 constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
-constexpr double kDepthHz = 90.0, kDepthDb = 2.0;
+constexpr double kDepthHz = 90.0, kDepthDb = 0.5;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
 constexpr double kSagAmount = 0.6, kSagAttackMs = 8.0, kSagReleaseMs = 150.0;
 constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 12000.0;
 
 // Cabinet (closed-back 4x12 flavour)
 constexpr double kCabHpHz = 65.0, kCabHpQ = 0.8;
-constexpr double kCabResHz = 110.0, kCabResQ = 1.4, kCabResDb = 3.5;
+constexpr double kCabResHz = 110.0, kCabResQ = 1.4, kCabResDb = 2.0;
 constexpr double kCabScoopHz = 450.0, kCabScoopQ = 0.9, kCabScoopDb = -2.5;
-constexpr double kCabPresHz = 2200.0, kCabPresQ = 1.2, kCabPresDb = 2.0;
+constexpr double kCabPresHz = 2200.0, kCabPresQ = 1.2, kCabPresDb = 3.5;
 constexpr double kCabLp1Hz = 5200.0, kCabLp1Q = 0.9;
 constexpr double kCabLp2Hz = 6500.0, kCabLp2Q = 0.6;
 

@@ -19,6 +19,7 @@ enum EParams
   kParamPresence,
   kParamMaster,
   kParamCab,
+  kParamInput,
   kNumParams
 };
 

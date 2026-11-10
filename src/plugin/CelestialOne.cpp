@@ -31,6 +31,8 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
   initKnob(GetParam(kParamPresence), "Presence", defaults.presence);
   initKnob(GetParam(kParamMaster), "Master", defaults.master);
   GetParam(kParamCab)->InitBool("Cab", defaults.cabEnabled, "", 0, "", "Off", "On");
+  GetParam(kParamInput)->InitDouble("Input", defaults.inputDb, celestial::AmpProcessor::kMinInputDb,
+                                    celestial::AmpProcessor::kMaxInputDb, 0.1, "dB");
 
 #if IPLUG_EDITOR
   mMakeGraphicsFunc = [&]() {
@@ -61,7 +63,7 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
                                               IText(30.f, coral, "Roboto-Regular")));
 
     // Knob row in amp-panel order; the cabinet switch sits at the right.
-    const int knobs[] = {kParamGain, kParamBass, kParamMid, kParamTreble, kParamPresence, kParamMaster, kParamOutput};
+    const int knobs[] = {kParamInput, kParamGain, kParamBass, kParamMid, kParamTreble, kParamPresence, kParamMaster, kParamOutput};
     constexpr int kNumKnobs = sizeof(knobs) / sizeof(knobs[0]);
     const IRECT row = bounds.GetReducedFromTop(64.f).GetFromTop(130.f);
     const IRECT knobArea = row.GetReducedFromRight(100.f);
@@ -91,6 +93,7 @@ void CelestialOne::UpdateDspParams()
   p.treble = knob(kParamTreble);
   p.presence = knob(kParamPresence);
   p.master = knob(kParamMaster);
+  p.inputDb = static_cast<float>(GetParam(kParamInput)->Value());
   p.outputDb = static_cast<float>(GetParam(kParamOutput)->Value());
   p.cabEnabled = GetParam(kParamCab)->Bool();
   mAmp.setParams(p);

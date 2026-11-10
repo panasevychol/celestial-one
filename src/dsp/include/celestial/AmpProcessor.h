@@ -3,7 +3,7 @@
 // Celestial One amp DSP. Framework-independent: no iPlug2, no allocations in process().
 //
 // Signal chain (docs/PROJECT.md §3):
-//   input → [4x oversampled: preamp (3 triode-like stages) → tone stack → power amp with sag
+//   input trim → [4x oversampled: preamp (3 triode-like stages) → tone stack → power amp with sag
 //   and presence → output transformer] → cabinet (bypassable) → output level
 
 #include "celestial/Filters.h"
@@ -19,6 +19,9 @@ namespace celestial {
 
 struct AmpParams
 {
+  // Input trim, dB: matches different interfaces/pickups to the amp's expected level.
+  float inputDb = 0.0f;
+
   // Knobs, 0..1 (the UI shows 0..10).
   float gain = 0.6f;
   float bass = 0.5f;
@@ -34,6 +37,8 @@ struct AmpParams
 class AmpProcessor
 {
 public:
+  static constexpr float kMinInputDb = -12.0f;
+  static constexpr float kMaxInputDb = 12.0f;
   static constexpr float kMinOutputDb = -60.0f;
   static constexpr float kMaxOutputDb = 12.0f;
 
@@ -115,6 +120,7 @@ private:
   float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
   int mPhase = 0; // position inside the current chunk
 
+  Smoother mInputGain;
   Smoother mOutputGain;
   Smoother mCabMix;
 

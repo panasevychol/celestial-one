@@ -195,6 +195,7 @@ void AmpProcessor::prepare(double sampleRate)
   for (ControlSmoother* s : {&mGain, &mBass, &mMid, &mTreble, &mPresence, &mMaster})
     s->prepare(chunkRate, voicing::kControlSmoothMs);
 
+  mInputGain.prepare(sampleRate);
   mOutputGain.prepare(sampleRate);
   mCabMix.prepare(sampleRate, float(voicing::kCabFadeMs));
 
@@ -221,6 +222,7 @@ void AmpProcessor::reset()
   mPhase = 0;
 
   setParams(mParams);
+  mInputGain.snapToTarget();
   mOutputGain.snapToTarget();
   mCabMix.snapToTarget();
 }
@@ -228,6 +230,7 @@ void AmpProcessor::reset()
 void AmpProcessor::setParams(const AmpParams& params)
 {
   mParams = params;
+  mInputGain.setTarget(dbToGain(std::clamp(params.inputDb, kMinInputDb, kMaxInputDb)));
   mOutputGain.setTarget(dbToGain(std::clamp(params.outputDb, kMinOutputDb, kMaxOutputDb)));
   mCabMix.setTarget(params.cabEnabled ? 1.0f : 0.0f);
 }
@@ -292,8 +295,9 @@ void AmpProcessor::process(const float* in, float* out, int numSamples)
       updateControls();
 
     const int n = std::min(numSamples - done, kChunk - mPhase);
-    // Copy through a local buffer so `in` and `out` may alias.
-    std::copy(in + done, in + done + n, mBaseBuffer.data());
+    // Copy through a local buffer (so `in` and `out` may alias), applying the input trim.
+    for (int i = 0; i < n; ++i)
+      mBaseBuffer[i] = in[done + i] * mInputGain.next();
     processChunk(mBaseBuffer.data(), out + done, n);
 
     mPhase = (mPhase + n) % kChunk;

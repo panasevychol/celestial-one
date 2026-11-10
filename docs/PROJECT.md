@@ -14,7 +14,7 @@ A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, 
 
 - **Windows x64:** VST3, shipped as a `.zip` with the `.vst3` bundle and a short README (where to copy it)
 - **macOS (universal: Apple Silicon + Intel):** VST3 + AU, shipped as a `.zip` with the bundles and a short README (where to copy them, how to clear the Gatekeeper quarantine)
-- Controls: `Gain`, `Bass`, `Mid`, `Treble`, `Presence`, `Master`, `Output`
+- Controls: `Input` (trim, ±12 dB), `Gain`, `Bass`, `Mid`, `Treble`, `Presence`, `Master`, `Output`
 - `CAB` on/off switch (off = for users with their own cab/IR)
 - Mono in, mono (dual-mono) out
 - Simple UI: knobs and a switch, basic styling. No custom artwork yet
@@ -38,7 +38,7 @@ Input → input trim + HPF
 - **Oversampling:** 4x around the nonlinear part (preamp, tone stack, power stage): two linear-phase half-band FIR stages. Latency 35 samples, reported to the host. Worst-case aliasing about −57 dB (max gain, treble, presence, 4.3 kHz sine, cab on).
 - **Tone stack:** our own passive 3-knob circuit (values in `ToneStack.h`). Its 3rd-order transfer function was derived symbolically from nodal analysis (Yeh & Smith's approach) and is checked in the tests against a nodal solve of the circuit; bilinear transform. Bass uses an audio taper.
 - **Cab:** six biquads (65 Hz low cut, 110 Hz resonance, mild 450 Hz dip, 2.2 kHz peak, steep cut above ~5 kHz). No IR, so no IR licensing issue. A real IR can come later.
-- **Input level assumption:** 0 dBFS ≈ a hot humbucker's peak. Documented, adjustable later with an input trim.
+- **Input level assumption:** 0 dBFS ≈ a hot humbucker's peak. The `Input` knob (±12 dB) adapts other interfaces/pickups.
 - **Switches** (`CAB`) crossfade over a few ms, no clicks.
 
 ## 4. Code structure
@@ -88,10 +88,13 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 1. ✅ **Skeleton:** iPlug2 project with a pass-through + gain plugin. Builds locally on macOS; CI produces zipped Windows VST3 and macOS VST3/AU. *(De-risks the toolchain first.)*
 2. ✅ **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. First voicing done by measurement; **tuning by ear is ongoing** (constants in `AmpProcessor.cpp`, namespace `voicing`).
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
-4. **Release:** tests + pluginval green, name/trademark check, README, tag `v0.1.0`.
+4. **UI design (before any release):** custom UI from §5 — grapefruit-colored tolex, dark control panel, cream knobs, "Celestial One" wordmark. Built from SVG/PNG assets in iPlug2.
+5. **Release:** tests + pluginval green, test on a real Windows machine, name/trademark check, manufacturer name, README with screenshot, tag `v0.1.0`, make the repo public and restore full CI.
 
 **Later (in rough order)**
-- Custom UI: grapefruit-colored tolex, dark panel, cream knobs, "Celestial One" wordmark, `POWER` jewel light
+- UI extras: `POWER` jewel light, `TUNER` button swapping the knob row
+- Voicing pass by ear on real DI recordings
+- Noise gate
 - Built-in tuner (swaps the knob row for the tuner display)
 - Cab IR (CC0/CC-BY only, attribution in the About screen)
 - Installers (Windows `.exe`, macOS `.pkg`), macOS signing + notarization, Linux build, standalone app, CLAP

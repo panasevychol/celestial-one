@@ -251,6 +251,7 @@ void testFiniteAndBounded()
   lo.gain = lo.bass = lo.mid = lo.treble = lo.presence = lo.master = 0.f;
   hi.gain = hi.bass = hi.mid = hi.treble = hi.presence = hi.master = 1.f;
   hi.outputDb = AmpProcessor::kMaxOutputDb;
+  hi.inputDb = AmpProcessor::kMaxInputDb;
 
   std::mt19937 rng(1);
   std::uniform_real_distribution<float> uni(-1.f, 1.f);
@@ -328,6 +329,21 @@ void testToneControls()
   }
 }
 
+void testInputTrimDrivesHarder()
+{
+  // +12 dB input must distort more than -12 dB at the same Gain (it drives the first stages).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 220.0, 0.5, 0.1f);
+  AmpParams lo, hi;
+  lo.gain = hi.gain = 0.3f;
+  lo.cabEnabled = hi.cabEnabled = false;
+  lo.inputDb = AmpProcessor::kMinInputDb;
+  hi.inputDb = AmpProcessor::kMaxInputDb;
+  const size_t a = in.size() / 2, b = in.size();
+  const double dLo = thd(render(in, fs, lo), fs, 220.0, a, b), dHi = thd(render(in, fs, hi), fs, 220.0, a, b);
+  CHECK_MSG(dHi > 2 * dLo, "thd at -12 dB %g, at +12 dB %g", dLo, dHi);
+}
+
 void testCabinetRollsOffHighs()
 {
   const double fs = 48000.0;
@@ -356,6 +372,7 @@ void testParameterJumpsAreSmooth()
     {"bass", [](AmpParams& p) { p.bass = 1.f; }},
     {"treble", [](AmpParams& p) { p.treble = 1.f; }},
     {"presence", [](AmpParams& p) { p.presence = 1.f; }},
+    {"input", [](AmpParams& p) { p.inputDb = AmpProcessor::kMaxInputDb; }},
     {"output", [](AmpParams& p) { p.outputDb = AmpProcessor::kMaxOutputDb; }},
     {"cab", [](AmpParams& p) { p.cabEnabled = false; }},
   };
@@ -394,6 +411,7 @@ int main()
   testBlockSizeIndependence();
   testGainAddsDistortionGradually();
   testToneControls();
+  testInputTrimDrivesHarder();
   testCabinetRollsOffHighs();
   testParameterJumpsAreSmooth();
 

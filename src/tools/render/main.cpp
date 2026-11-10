@@ -5,7 +5,7 @@
 //
 // Options (knobs use the UI scale 0..10):
 //   --gain N  --bass N  --mid N  --treble N  --presence N  --master N
-//   --output <dB>   --cab on|off
+//   --input <dB>   --output <dB>   --cab on|off
 //
 // Uses the first channel of the input (a guitar DI) and writes a mono float WAV.
 
@@ -96,7 +96,7 @@ int main(int argc, char** argv)
   {
     std::fprintf(stderr,
                  "usage: %s in.wav out.wav [--gain N --bass N --mid N --treble N --presence N --master N"
-                 " (0..10)] [--output dB] [--cab on|off]\n"
+                 " (0..10)] [--input dB] [--output dB] [--cab on|off]\n"
                  "       %s --make-di out.wav\n",
                  argv[0], argv[0]);
     return 2;
@@ -119,6 +119,7 @@ int main(int argc, char** argv)
     else if (opt == "--treble") ok = parseKnob(v, params.treble);
     else if (opt == "--presence") ok = parseKnob(v, params.presence);
     else if (opt == "--master") ok = parseKnob(v, params.master);
+    else if (opt == "--input") params.inputDb = std::strtof(v, nullptr);
     else if (opt == "--output") params.outputDb = std::strtof(v, nullptr);
     else if (opt == "--cab") params.cabEnabled = std::strcmp(v, "off") != 0;
     else

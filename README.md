@@ -2,7 +2,7 @@
 
 A free, open-source guitar amp plugin: one amp head and a built-in cabinet. VST3 for Windows and macOS, plus Audio Unit on macOS.
 
-> **Status:** first playable version (DSP v1): Input, Gain, Bass, Mid, Treble, Presence, Master, Output and a Cab switch, with a basic UI. Not released yet (see [docs/PROJECT.md](docs/PROJECT.md)).
+> **Status:** first playable version: Input, Gain, Bass, Mid, Treble, Presence, Master, Output, a Cab switch, a built-in tuner, factory and user presets, with the custom amp-stack UI. Not released yet (see [docs/PROJECT.md](docs/PROJECT.md)).
 
 ## Download
 

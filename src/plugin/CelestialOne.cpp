@@ -3,8 +3,13 @@
 #include "IControls.h"
 
 #include "celestial/Denormals.h"
+#include "ui/Controls.h"
+#include "ui/StackBackground.h"
+#include "ui/Theme.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 static_assert(PLUG_LATENCY == celestial::AmpProcessor::kLatencySamples, "update PLUG_LATENCY in config.h");
 
@@ -15,6 +20,15 @@ void initKnob(IParam* p, const char* name, float dspDefault)
 {
   p->InitDouble(name, 10.0 * dspDefault, 0.0, 10.0, 0.1);
 }
+
+// Parameters a preset sets. The tuner switches are left alone so choosing a preset never
+// turns the tuner on or off.
+constexpr int kPresetParams[] = {kParamOutput, kParamGain,     kParamBass,   kParamMid, kParamTreble,
+                                 kParamPresence, kParamMaster, kParamCab,    kParamInput};
+
+constexpr const char* kAmpGroup = "amp";
+constexpr const char* kTunerGroup = "tuner";
+constexpr int kTagBackground = 1;
 
 } // namespace
 
@@ -33,6 +47,20 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
   GetParam(kParamCab)->InitBool("Cab", defaults.cabEnabled, "", 0, "", "Off", "On");
   GetParam(kParamInput)->InitDouble("Input", defaults.inputDb, celestial::AmpProcessor::kMinInputDb,
                                     celestial::AmpProcessor::kMaxInputDb, 0.1, "dB");
+  GetParam(kParamTuner)->InitBool("Tuner", false, "", 0, "", "Off", "On");
+  GetParam(kParamTunerMute)->InitBool("Tuner Mute", true, "", 0, "", "Off", "On");
+
+  // Factory presets (also listed in the DAW's preset/program menu).
+  for (const FactoryPreset& preset : kFactoryPresets)
+  {
+    IByteChunk chunk;
+    for (int i = 0; i < kNumParams; ++i)
+    {
+      double v = PresetValue(preset, i);
+      chunk.Put(&v);
+    }
+    MakePresetFromChunk(preset.name, chunk);
+  }
 
 #if IPLUG_EDITOR
   mMakeGraphicsFunc = [&]() {
@@ -40,46 +68,173 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
   };
 
   mLayoutFunc = [&](IGraphics* pGraphics) {
-    const IColor panel(255, 34, 32, 36);
-    const IColor cream(255, 236, 226, 200);
-    const IColor coral(255, 244, 132, 112); // grapefruit accent
-    const IColor text(255, 220, 214, 200);
+    using namespace celestial::ui;
+    pGraphics->LoadFont(font::kLabel, ROBOTO_FN);
+    pGraphics->LoadFont(font::kLogo, UNCIAL_FN);
+    pGraphics->AttachCornerResizer(EUIResizerMode::Scale, false);
 
-    pGraphics->AttachPanelBackground(panel);
-    pGraphics->LoadFont("Roboto-Regular", ROBOTO_FN);
+    pGraphics->AttachControl(
+      new StackBackground(pGraphics->GetBounds(), [this] { return GetParam(kParamTuner)->Bool(); }), kTagBackground);
 
-    const IVStyle style = DEFAULT_STYLE
-      .WithColor(kFG, cream)
-      .WithColor(kPR, coral)
-      .WithColor(kX1, coral)
-      .WithColor(kFR, IColor(255, 20, 20, 22))
-      .WithColor(kHL, IColor(60, 255, 255, 255))
-      .WithLabelText(IText(15.f, text, "Roboto-Regular"))
-      .WithValueText(IText(13.f, COLOR_LIGHT_GRAY, "Roboto-Regular"))
-      .WithDrawShadows(false);
+    // Amp controls (hidden in tuner mode), in signal order: drive | tone | level.
+    pGraphics->AttachControl(new AmpKnob(layout::kInputX, kParamInput, "INPUT"), kNoTag, kAmpGroup);
+    pGraphics->AttachControl(new AmpKnob(layout::kGainX, kParamGain, "GAIN"), kNoTag, kAmpGroup);
+    const int tone[] = {kParamBass, kParamMid, kParamTreble, kParamPresence};
+    const char* toneLabels[] = {"BASS", "MID", "TREBLE", "PRESENCE"};
+    for (int i = 0; i < 4; ++i)
+      pGraphics->AttachControl(new AmpKnob(layout::kToneX[i], tone[i], toneLabels[i]), kNoTag, kAmpGroup);
+    pGraphics->AttachControl(new AmpKnob(layout::kMasterX, kParamMaster, "MASTER"), kNoTag, kAmpGroup);
+    pGraphics->AttachControl(new AmpKnob(layout::kOutputX, kParamOutput, "OUTPUT"), kNoTag, kAmpGroup);
 
-    const IRECT bounds = pGraphics->GetBounds().GetPadded(-20.f);
-    pGraphics->AttachControl(new ITextControl(bounds.GetFromTop(44.f), "Celestial One",
-                                              IText(30.f, coral, "Roboto-Regular")));
+    // Preset field above the level group.
+    PresetCallbacks presets;
+    presets.factoryCount = [] { return kNumFactoryPresets; };
+    presets.factoryName = [](int i) { return std::string(kFactoryPresets[i].name); };
+    presets.matchingFactory = [this] { return MatchingFactoryPreset(); };
+    presets.applyFactory = [this](int i) { ApplyFactoryPresetFromUI(i); };
+    presets.userCount = [this] { return int(mUserPresets.presets().size()); };
+    presets.userName = [this](int i) { return mUserPresets.presets()[size_t(i)].name; };
+    presets.matchingUser = [this] { return MatchingUserPreset(); };
+    presets.applyUser = [this](int i) { ApplyUserPresetFromUI(i); };
+    presets.saveUser = [this](int i) { return mUserPresets.save(mUserPresets.presets()[size_t(i)].name, CurrentPresetValues()) >= 0; };
+    presets.saveAs = [this](const std::string& name) { return mUserPresets.save(name, CurrentPresetValues()); };
+    mUserPresets.refresh(); // pick up presets saved by other instances
+    auto* presetSelector = new PresetSelector(layout::kPresetField, presets);
+    pGraphics->AttachControl(presetSelector);
 
-    // Knob row in amp-panel order; the cabinet switch sits at the right.
-    const int knobs[] = {kParamInput, kParamGain, kParamBass, kParamMid, kParamTreble, kParamPresence, kParamMaster, kParamOutput};
-    constexpr int kNumKnobs = sizeof(knobs) / sizeof(knobs[0]);
-    const IRECT row = bounds.GetReducedFromTop(64.f).GetFromTop(130.f);
-    const IRECT knobArea = row.GetReducedFromRight(100.f);
-    for (int i = 0; i < kNumKnobs; ++i)
-      pGraphics->AttachControl(new IVKnobControl(knobArea.SubRectHorizontal(kNumKnobs, i).GetPadded(-6.f), knobs[i],
-                                                 GetParam(knobs[i])->GetName(), style, true));
+    // Tuner controls (shown in tuner mode).
+    const IRECT tunerArea(layout::kNoteGroup.x, layout::kGroupTop, layout::kPitchGroup.x + layout::kPitchGroup.w,
+                          layout::kGroupBottom);
+    pGraphics->AttachControl(new TunerDisplay(tunerArea, [this] {
+      return TunerReading{mTunerValid.load(std::memory_order_relaxed), mTunerHz.load(std::memory_order_relaxed)};
+    }), kNoTag, kTunerGroup);
+    pGraphics->AttachControl(new ToggleSwitch(layout::kMuteX, kParamTunerMute, "MUTE", color::kLampRed), kNoTag,
+                             kTunerGroup);
 
-    pGraphics->AttachControl(new IVToggleControl(row.GetFromRight(90.f).GetCentredInside(80.f, 70.f), kParamCab, "Cab",
-                                                 style, "OFF", "ON"));
+    // Always visible.
+    pGraphics->AttachControl(new ToggleSwitch(layout::kCabX, kParamCab, "CAB", color::kSilver));
+    pGraphics->AttachControl(new ToggleSwitch(layout::kTunerX, kParamTuner, "TUNER", color::kLampGreen));
 
-    WDL_String buildInfo;
-    GetBuildInfoStr(buildInfo, __DATE__, __TIME__);
-    pGraphics->AttachControl(new ITextControl(bounds.GetFromBottom(16.f), buildInfo.Get(),
-                                              DEFAULT_TEXT.WithFGColor(COLOR_GRAY).WithAlign(EAlign::Far)));
+    // Last, so it draws on top of everything while open.
+    auto* presetMenu = new PresetMenu(pGraphics->GetBounds(), layout::kPresetField, *presetSelector);
+    pGraphics->AttachControl(presetMenu);
+    presetSelector->setMenu(presetMenu);
+
+    ApplyTunerModeToUI();
   };
 #endif
+}
+
+#if IPLUG_EDITOR
+void CelestialOne::ApplyTunerModeToUI()
+{
+  IGraphics* pGraphics = GetUI();
+  if (!pGraphics)
+    return;
+  const bool tuner = GetParam(kParamTuner)->Bool();
+  pGraphics->ForControlInGroup(kAmpGroup, [tuner](IControl* c) { c->Hide(tuner); });
+  pGraphics->ForControlInGroup(kTunerGroup, [tuner](IControl* c) { c->Hide(!tuner); });
+  if (IControl* bg = pGraphics->GetControlWithTag(kTagBackground))
+    bg->SetDirty(false);
+}
+
+void CelestialOne::ApplyFactoryPresetFromUI(int idx)
+{
+  if (idx < 0 || idx >= kNumFactoryPresets)
+    return;
+  // Set each parameter through the normal UI path so the host records the change (undo,
+  // automation, its own parameter view), then refresh the controls.
+  for (int p : kPresetParams)
+  {
+    const double normalized = GetParam(p)->ToNormalized(PresetValue(kFactoryPresets[idx], p));
+    BeginInformHostOfParamChangeFromUI(p);
+    SendParameterValueFromUI(p, normalized);
+    EndInformHostOfParamChangeFromUI(p);
+    SendParameterValueFromDelegate(p, normalized, true);
+  }
+}
+
+void CelestialOne::ApplyUserPresetFromUI(int idx)
+{
+  const auto& presets = mUserPresets.presets();
+  if (idx < 0 || idx >= int(presets.size()))
+    return;
+  for (int p : kPresetParams)
+  {
+    // Parameters missing from an older preset file fall back to their defaults.
+    const auto it = presets[size_t(idx)].values.find(GetParam(p)->GetName());
+    const double value = it != presets[size_t(idx)].values.end() ? it->second : GetParam(p)->GetDefault();
+    const double normalized = GetParam(p)->ToNormalized(value);
+    BeginInformHostOfParamChangeFromUI(p);
+    SendParameterValueFromUI(p, normalized);
+    EndInformHostOfParamChangeFromUI(p);
+    SendParameterValueFromDelegate(p, normalized, true);
+  }
+}
+
+void CelestialOne::OnParamChangeUI(int paramIdx, EParamSource)
+{
+  if (paramIdx == kParamTuner)
+    ApplyTunerModeToUI();
+}
+#endif
+
+double CelestialOne::PresetValue(const FactoryPreset& p, int paramIdx)
+{
+  switch (paramIdx)
+  {
+    case kParamOutput: return p.output;
+    case kParamGain: return p.gain;
+    case kParamBass: return p.bass;
+    case kParamMid: return p.mid;
+    case kParamTreble: return p.treble;
+    case kParamPresence: return p.presence;
+    case kParamMaster: return p.master;
+    case kParamCab: return 1.0;
+    case kParamInput: return p.input;
+    case kParamTuner: return 0.0;
+    case kParamTunerMute: return 1.0;
+    default: return 0.0;
+  }
+}
+
+UserPresetStore::Values CelestialOne::CurrentPresetValues()
+{
+  UserPresetStore::Values values;
+  for (int p : kPresetParams)
+    values[GetParam(p)->GetName()] = GetParam(p)->Value();
+  return values;
+}
+
+int CelestialOne::MatchingUserPreset()
+{
+  const auto& presets = mUserPresets.presets();
+  for (size_t i = 0; i < presets.size(); ++i)
+  {
+    bool same = true;
+    for (int p : kPresetParams)
+    {
+      const auto it = presets[i].values.find(GetParam(p)->GetName());
+      const double v = it != presets[i].values.end() ? it->second : GetParam(p)->GetDefault();
+      same = same && std::fabs(GetParam(p)->Value() - v) < 0.051;
+    }
+    if (same)
+      return int(i);
+  }
+  return -1;
+}
+
+int CelestialOne::MatchingFactoryPreset()
+{
+  for (int i = 0; i < kNumFactoryPresets; ++i)
+  {
+    bool same = true;
+    for (int p : kPresetParams)
+      same = same && std::fabs(GetParam(p)->Value() - PresetValue(kFactoryPresets[i], p)) < 0.051;
+    if (same)
+      return i;
+  }
+  return -1;
 }
 
 #if IPLUG_DSP
@@ -104,6 +259,11 @@ void CelestialOne::OnReset()
   mBuffer.assign(static_cast<size_t>(std::max(GetBlockSize(), 1)), 0.f);
   UpdateDspParams();
   mAmp.prepare(GetSampleRate());
+  mPitch.prepare(GetSampleRate());
+  mMuteGain.prepare(GetSampleRate(), 15.f);
+  const bool muted = GetParam(kParamTuner)->Bool() && GetParam(kParamTunerMute)->Bool();
+  mMuteGain.setTarget(muted ? 0.f : 1.f);
+  mMuteGain.snapToTarget();
   SetLatency(celestial::AmpProcessor::kLatencySamples);
 }
 
@@ -113,6 +273,14 @@ void CelestialOne::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 
   // Parameter values are atomics; reading them here keeps all DSP state on the audio thread.
   UpdateDspParams();
+  const bool tuner = GetParam(kParamTuner)->Bool();
+  mMuteGain.setTarget(tuner && GetParam(kParamTunerMute)->Bool() ? 0.f : 1.f);
+  if (tuner && !mTunerWasOn)
+  {
+    mPitch.reset();
+    mTunerValid.store(false, std::memory_order_relaxed);
+  }
+  mTunerWasOn = tuner;
 
   const int nIn = NInChansConnected();
   const int nOut = NOutChansConnected();
@@ -127,7 +295,17 @@ void CelestialOne::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
     for (int s = 0; s < n; ++s)
       mBuffer[s] = nIn > 0 ? static_cast<float>(inputs[0][offset + s]) : 0.f;
 
+    if (tuner && mPitch.process(mBuffer.data(), n))
+    {
+      const celestial::PitchEstimate& e = mPitch.latest();
+      mTunerHz.store(e.hz, std::memory_order_relaxed);
+      mTunerValid.store(e.valid, std::memory_order_relaxed);
+    }
+
     mAmp.process(mBuffer.data(), mBuffer.data(), n);
+
+    for (int s = 0; s < n; ++s)
+      mBuffer[s] *= mMuteGain.next();
 
     for (int c = 0; c < nOut; ++c)
       for (int s = 0; s < n; ++s)

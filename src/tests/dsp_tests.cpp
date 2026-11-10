@@ -2,6 +2,7 @@
 
 #include "celestial/AmpProcessor.h"
 #include "celestial/Oversampler.h"
+#include "celestial/PitchDetector.h"
 #include "celestial/ToneStack.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <complex>
 #include <cstdio>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace celestial;
@@ -399,6 +401,68 @@ void testParameterJumpsAreSmooth()
   }
 }
 
+
+// ---- tuner ---------------------------------------------------------------------------------
+
+PitchEstimate detect(const std::vector<float>& in, double fs)
+{
+  PitchDetector pd;
+  pd.prepare(fs);
+  pd.process(in.data(), int(in.size()));
+  return pd.latest();
+}
+
+void testNoteFromHz()
+{
+  const NoteInfo a4 = noteFromHz(440.f);
+  CHECK(a4.midi == 69 && a4.pitchClass == 9 && a4.octave == 4 && std::fabs(a4.cents) < 1e-3f);
+  const NoteInfo e2 = noteFromHz(82.4069f);
+  CHECK(e2.midi == 40 && std::string(pitchClassName(e2.pitchClass)) == "E" && e2.octave == 2);
+  const NoteInfo sharp = noteFromHz(440.f * std::pow(2.f, 20.f / 1200.f));
+  CHECK_MSG(std::fabs(sharp.cents - 20.f) < 0.01f, "cents %g", sharp.cents);
+  CHECK(!noteFromHz(0.f).midi);
+}
+
+void testPitchDetectorOnSines()
+{
+  for (double fs : {44100.0, 48000.0, 96000.0})
+    for (double f : {82.41, 110.0, 146.83, 196.0, 246.94, 329.63, 440.0, 987.77})
+    {
+      const PitchEstimate e = detect(sine(fs, f, 0.3, 0.3f), fs);
+      const double cents = e.valid ? 1200.0 * std::log2(e.hz / f) : 999.0;
+      CHECK_MSG(e.valid && std::fabs(cents) < 1.0, "fs=%g f=%g -> valid=%d hz=%g (%.2f cents)", fs, f, e.valid, e.hz,
+                cents);
+    }
+}
+
+void testPitchDetectorOnPluckedString()
+{
+  // Strong 2nd harmonic and a decaying envelope: must still report the fundamental, not the octave.
+  const double fs = 48000.0, f0 = 82.41;
+  std::vector<float> v(size_t(fs * 0.5));
+  for (size_t i = 0; i < v.size(); ++i)
+  {
+    const double t = i / fs;
+    v[i] = float(std::exp(-2.0 * t) *
+                 (0.3 * std::sin(2 * kPi * f0 * t) + 0.45 * std::sin(2 * kPi * 2 * f0 * t + 0.3) +
+                  0.2 * std::sin(2 * kPi * 3 * f0 * t + 1.1) + 0.1 * std::sin(2 * kPi * 4 * f0 * t)));
+  }
+  const PitchEstimate e = detect(v, fs);
+  const double cents = e.valid ? 1200.0 * std::log2(e.hz / f0) : 999.0;
+  CHECK_MSG(e.valid && std::fabs(cents) < 3.0, "valid=%d hz=%g", e.valid, e.hz);
+}
+
+void testPitchDetectorRejectsSilenceAndNoise()
+{
+  const double fs = 48000.0;
+  CHECK(!detect(std::vector<float>(size_t(fs * 0.3), 0.f), fs).valid);
+  std::mt19937 rng(3);
+  std::uniform_real_distribution<float> uni(-0.3f, 0.3f);
+  std::vector<float> noise(size_t(fs * 0.3));
+  for (float& x : noise) x = uni(rng);
+  CHECK(!detect(noise, fs).valid);
+}
+
 } // namespace
 
 int main()
@@ -414,6 +478,10 @@ int main()
   testInputTrimDrivesHarder();
   testCabinetRollsOffHighs();
   testParameterJumpsAreSmooth();
+  testNoteFromHz();
+  testPitchDetectorOnSines();
+  testPitchDetectorOnPluckedString();
+  testPitchDetectorRejectsSilenceAndNoise();
 
   if (gFailures == 0)
     std::printf("all DSP tests passed\n");

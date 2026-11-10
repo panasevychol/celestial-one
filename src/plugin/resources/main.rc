@@ -1,0 +1,10 @@
+// Windows resources embedded into the plugin binary.
+//
+// iPlug2 on Windows loads fonts and images from these resources (LocateResource -> kWinBinary),
+// not from files next to the plugin. Every font/image the UI loads must be listed here, with
+// the same name the code passes to LoadFont / LoadBitmap / LoadSVG (macros from config.h).
+
+#include "..\config.h"
+
+ROBOTO_FN TTF ROBOTO_FN
+UNCIAL_FN TTF UNCIAL_FN

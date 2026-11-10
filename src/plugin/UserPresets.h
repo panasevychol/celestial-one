@@ -1,0 +1,41 @@
+#pragma once
+
+// User presets saved as small text files, one per preset:
+//   macOS:   ~/Library/Application Support/CelestialOne/Presets/<name>.c1preset
+//   Windows: %APPDATA%\CelestialOne\Presets\<name>.c1preset
+// Format: a header line, then "Parameter Name=value" lines. Keyed by parameter name (not index)
+// so presets keep working when parameters are added. UI thread only.
+
+#include <map>
+#include <string>
+#include <vector>
+
+class UserPresetStore
+{
+public:
+  using Values = std::map<std::string, double>; // parameter name -> value
+
+  struct Preset
+  {
+    std::string name;
+    Values values;
+  };
+
+  explicit UserPresetStore(std::string directory);
+
+  // Re-reads the preset folder (sorted by name, case-insensitive).
+  void refresh();
+  const std::vector<Preset>& presets() const { return mPresets; }
+
+  // Writes (or overwrites) a preset and refreshes. Returns its index, or -1 on failure.
+  int save(const std::string& name, const Values& values);
+
+  // Name usable as a file name: trimmed, path characters removed, at most 40 characters.
+  static std::string sanitize(const std::string& name);
+
+  static std::string defaultDirectory();
+
+private:
+  std::string mDir;
+  std::vector<Preset> mPresets;
+};

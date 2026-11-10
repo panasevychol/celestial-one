@@ -19,7 +19,8 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | `src/CMakeLists.txt` | Top-level CMake project (`cmake -S src`). `CELESTIAL_REPO_ROOT` points at the repo root |
 | `src/dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. `celestial::AmpProcessor` is the entry point |
 | `src/plugin/` | Thin iPlug2 wrapper: parameters, UI, `config.h` (plugin identity) |
-| `src/plugin/resources/` | AU/VST3 plists, fonts. iPlug2 requires these at this path |
+| `src/plugin/ui/` | Custom UI drawn in code: `Theme.h` (colours, fonts, layout in base 820x470 coordinates), `StackBackground` (static art, cached layer), `Controls` (knob, switch, tuner display) |
+| `src/plugin/resources/` | AU/VST3 plists, fonts, `main.rc`. iPlug2 requires these at this path |
 | `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
 | `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
 | `src/packaging/` | READMEs and notices copied into release zips |
@@ -47,6 +48,15 @@ Use `-DIPLUG_DEPLOY_PLUGINS=OFF` for builds that must not touch the user's plugi
 If `<cstdio>`-style headers are "not found" on macOS, a stale Command Line Tools folder (`/Library/Developer/CommandLineTools/usr/include/c++`) is shadowing libc++; the fix (`sudo rm -rf` it) is the user's. It was fixed on the main dev Mac on 2026-11-10.
 
 There is no Windows machine here: Windows changes are verified only by CI. Say so when reporting.
+
+## UI rules
+
+- Vector only, drawn with IGraphics in code; the agreed design is docs/PROJECT.md §5. Geometry and colours come from `ui/Theme.h`, not magic numbers in controls.
+- Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/plugin/CMakeLists.txt` (macOS bundle) **and** (2) in `src/plugin/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
+- Amp and tuner controls live in the `amp` / `tuner` control groups; `ApplyTunerModeToUI()` shows one and hides the other.
+- User presets: `src/plugin/UserPresets.*` (text files keyed by parameter **name**, so renaming a parameter's display name breaks old user presets; avoid it). The preset drop-down is our own `PresetMenu`, not iPlug2's popup (that one sizes itself to the text and can't match the field width).
+- Factory presets are a table in `src/plugin/FactoryPresets.h` (UI scale 0..10, dB for Input/Output). Presets never touch the tuner switches. Choosing one from the UI goes through `SendParameterValueFromUI` per parameter so the host sees the change. After voicing changes, re-measure preset loudness and update their Output values.
+- No Xcode here, so the standalone app can't be built and the UI can't be screenshotted locally: ask the user to check visuals in a DAW.
 
 ## Plugin identity (do not break)
 

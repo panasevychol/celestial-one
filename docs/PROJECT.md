@@ -89,6 +89,7 @@ Keeping DSP separate makes testing easy and lets us swap the framework or the mo
 2. ✅ **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. First voicing done by measurement; **tuning by ear is ongoing** (constants in `AmpProcessor.cpp`, namespace `voicing`).
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
 4. **UI design (before any release):** custom UI from §5 — grapefruit-colored tolex, dark control panel, cream knobs, "Celestial One" wordmark. Built from SVG/PNG assets in iPlug2.
+   - **Known bug to fix here:** on Windows the UI shows no text. iPlug2's CMake build embeds fonts/images into the Windows VST3 only via a `.rc` resource file, which it wires up for the standalone app but not for plugin targets; we have no `.rc` at all. Fix: add `src/plugin/resources/main.rc` listing every font/image (`ROBOTO_FN TTF "Roboto-Regular.ttf"` etc.) and add it to the `-vst3` target on `WIN32` in `src/plugin/CMakeLists.txt`. macOS is unaffected (resources go into the bundle).
 5. **Release:** tests + pluginval green, test on a real Windows machine, name/trademark check, manufacturer name, README with screenshot, tag `v0.1.0`, make the repo public and restore full CI.
 
 **Later (in rough order)**

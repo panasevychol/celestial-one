@@ -107,6 +107,8 @@ constexpr float kCoarseRangeCents = 50.f, kFineRangeCents = 10.f;
 
 // Cabinet badge
 const IRECT kBadge(335.f, 356.f, 485.f, 388.f);
+// TEMPORARY: A/B voicing switch plate on the grille (top left).
+const IRECT kVoicingPlate(44.f, 288.f, 264.f, 308.f);
 
 inline IRECT groupRect(const Group& g) { return IRECT(g.x, kGroupTop, g.x + g.w, kGroupBottom); }
 inline IRECT bandRect(const Group& g) { return IRECT(g.x + 1.f, kBandTop, g.x + g.w - 1.f, kBandBottom); }

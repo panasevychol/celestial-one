@@ -33,6 +33,13 @@ struct AmpParams
 
   float outputDb = 0.0f; // Output level, dB
   bool cabEnabled = true;
+
+  // TEMPORARY (A/B listening, remove or make permanent before v0.1.0): preamp architecture.
+  //   0 = A: 4 soft cascaded stages, tight lows (current)
+  //   1 = B: one hard diode-style clipper, full lows
+  //   2 = C: 2 stages, full lows (less compression than A)
+  //   3 = D: one hard clipper after a tight mid-hump boost
+  int voicing = 0;
 };
 
 class AmpProcessor
@@ -42,6 +49,7 @@ public:
   static constexpr float kMaxInputDb = 12.0f;
   static constexpr float kMinOutputDb = -60.0f;
   static constexpr float kMaxOutputDb = 12.0f;
+  static constexpr int kNumVoicings = 4;
 
   // Processing latency in samples at the host rate (from the oversampling filters).
   static constexpr int kLatencySamples = Oversampler::kLatency;
@@ -80,9 +88,15 @@ private:
     std::array<TriodeShaper, kStages> shaper;
     std::array<OnePole, kStages> couple; // coupling-cap high-passes (also remove shaper DC)
     std::array<OnePole, kStages> miller; // stage bandwidth low-passes
+    // Temporary A/B voicings (see AmpParams::voicing).
+    int voicing = 0;
+    OnePole fullLowsHp, tightHp, couple2nd;
+    Biquad midHump;
+    TriodeShaper coldStage;
     void prepare(double fs);
     void reset();
     double process(double x, double gainLin);
+    double processA(double x, double gainLin);
   };
 
   struct PowerAmp
@@ -123,6 +137,7 @@ private:
   float mGainLinStart = 0.f, mGainLinEnd = 0.f;
   float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
   int mPhase = 0; // position inside the current chunk
+  int mActiveVoicing = 0;
 
   Smoother mInputGain;
   Smoother mOutputGain;

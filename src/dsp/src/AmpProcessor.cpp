@@ -34,6 +34,17 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 constexpr double kGainMinDb = -34.0, kGainMaxDb = 28.0, kGainTaper = 0.85;
 constexpr double kToneStackMakeup = 3.0;
 
+// TEMPORARY A/B voicings (AmpParams::voicing). Gain pot ranges per voicing, chosen so Gain 5 gives
+// a similar amount of distortion; output trims measured so all four play at the same loudness.
+constexpr double kVoicingGainMinDb[4] = {-34.0, 0.0, -20.0, 2.0};
+constexpr double kVoicingGainMaxDb[4] = {28.0, 60.0, 44.0, 64.0};
+constexpr double kVoicingTrimDb[4] = {0.0, 2.0, 0.5, 1.5};
+constexpr double kFullLowsHz = 40.0;        // B, C: only remove rumble before the clipping
+constexpr double kTightHz = 300.0;          // D: 1st-order cut below the hump (pedal-style tight boost)
+constexpr double kHumpHz = 720.0, kHumpQ = 0.7, kHumpDb = 6.0;
+constexpr double kHardKnee = 4.0;           // B, D: x / (1 + |x|^k)^(1/k), close to a diode pair
+constexpr double kStageCGain = 10.0, kStageCBias = 0.2;
+
 // Power amp
 constexpr double kMasterMinDb = -36.0, kMasterMaxDb = 6.0;
 constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 10.0;
@@ -74,10 +85,16 @@ double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
 // Audio-taper pot: resistance fraction for a knob position (≈10% at the midpoint).
 double audioTaper(double x) { return (std::pow(10.0, 2.0 * x) - 1.0) / 99.0; }
 
-double gainKnobToLin(double k)
+double gainKnobToLin(double k, int v = 0)
 {
-  return dbToLin(voicing::kGainMinDb + (voicing::kGainMaxDb - voicing::kGainMinDb) * std::pow(k, voicing::kGainTaper));
+  using namespace voicing;
+  if (v <= 0 || v > 3)
+    return dbToLin(kGainMinDb + (kGainMaxDb - kGainMinDb) * std::pow(k, kGainTaper));
+  return dbToLin(kVoicingGainMinDb[v] + (kVoicingGainMaxDb[v] - kVoicingGainMinDb[v]) * std::pow(k, kGainTaper));
 }
+
+// Hard but smooth clipper (diode-pair-like): unit slope at 0, |y| < 1.
+double hardClip(double x) { return x / std::pow(1.0 + std::pow(std::fabs(x), voicing::kHardKnee), 1.0 / voicing::kHardKnee); }
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
@@ -93,6 +110,11 @@ void AmpProcessor::Preamp::prepare(double fs)
   bright.design(Biquad::Type::HighShelf, kBrightHz, 0.7, kBrightDb, fs);
   midPush.design(Biquad::Type::Peak, kMidPushHz, 0.8, kMidPushDb, fs);
   fizz.design(Biquad::Type::LowPass, kFizzHz, kFizzQ, 0.0, fs);
+  fullLowsHp.setCutoff(kFullLowsHz, fs);
+  tightHp.setCutoff(kTightHz, fs);
+  couple2nd.setCutoff(kFullLowsHz, fs);
+  midHump.design(Biquad::Type::Peak, kHumpHz, kHumpQ, kHumpDb, fs);
+  coldStage.setBias(kStageCBias);
   for (int i = 0; i < kStages; ++i)
   {
     shaper[i].setBias(kStageBias[i]);
@@ -108,6 +130,10 @@ void AmpProcessor::Preamp::reset()
   bright.reset();
   midPush.reset();
   fizz.reset();
+  fullLowsHp.reset();
+  tightHp.reset();
+  couple2nd.reset();
+  midHump.reset();
   for (int i = 0; i < kStages; ++i)
   {
     couple[i].reset();
@@ -116,6 +142,29 @@ void AmpProcessor::Preamp::reset()
 }
 
 double AmpProcessor::Preamp::process(double x, double gainLin)
+{
+  using namespace voicing;
+  switch (voicing)
+  {
+    case 1: // B: one hard clipper, full lows
+      x = bright.process(fullLowsHp.highpass(x));
+      return fizz.process(hardClip(gainLin * x));
+    case 2: // C: two stages, full lows
+      x = fullLowsHp.highpass(x);
+      x = shaper[0].process(kStageGain[0] * x);
+      x = miller[0].lowpass(couple[0].highpass(x));
+      x = bright.process(x) * gainLin;
+      x = coldStage.process(kStageCGain * midPush.process(x));
+      return fizz.process(couple2nd.highpass(x));
+    case 3: // D: tight mid-hump boost into one hard clipper
+      x = midHump.process(bright.process(tightHp.highpass(x)));
+      return fizz.process(hardClip(gainLin * x));
+    default:
+      return processA(x, gainLin);
+  }
+}
+
+double AmpProcessor::Preamp::processA(double x, double gainLin)
 {
   using namespace voicing;
   x = inputHp.highpass(x);
@@ -246,7 +295,9 @@ void AmpProcessor::reset()
   mTreble.value = clamp01(mParams.treble);
   mPresence.value = clamp01(mParams.presence);
   mMaster.value = clamp01(mParams.master);
-  mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mActiveVoicing = std::clamp(mParams.voicing, 0, kNumVoicings - 1);
+  mPreamp.voicing = mActiveVoicing;
+  mGainLinEnd = float(gainKnobToLin(mGain.value, mActiveVoicing));
   mMasterLinEnd = float(masterKnobToLin(mMaster.value));
   mPhase = 0;
 
@@ -276,7 +327,17 @@ void AmpProcessor::updateControls()
 
   // Gain and master are ramped per sample across the chunk; filters are updated per chunk.
   mGainLinStart = mGainLinEnd;
-  mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mGainLinEnd = float(gainKnobToLin(mGain.value, mActiveVoicing));
+  // Temporary A/B switch: change the preamp architecture with a clean state and no gain ramp.
+  const int v = std::clamp(mParams.voicing, 0, kNumVoicings - 1);
+  if (v != mActiveVoicing)
+  {
+    mActiveVoicing = v;
+    mPreamp.voicing = v;
+    mPreamp.reset();
+    mGainLinEnd = float(gainKnobToLin(mGain.value, v));
+    mGainLinStart = mGainLinEnd;
+  }
   mMasterLinStart = mMasterLinEnd;
   mMasterLinEnd = float(masterKnobToLin(mMaster.value));
 
@@ -311,6 +372,7 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
   }
 
   mOversampler.downsample(os, out, n);
+  const double trim = voicing::kOutputTrim * dbToLin(voicing::kVoicingTrimDb[mActiveVoicing]);
 
   for (int i = 0; i < n; ++i)
   {
@@ -318,7 +380,7 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
     const double cab = mCabinet.process(direct);
     const double mix = mCabMix.next();
     const double y = direct + mix * (cab - direct);
-    out[i] = static_cast<float>(voicing::kOutputTrim * y * mOutputGain.next());
+    out[i] = static_cast<float>(trim * y * mOutputGain.next());
   }
 }
 

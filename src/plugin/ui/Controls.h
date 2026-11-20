@@ -83,6 +83,18 @@ struct PresetRef
   bool operator==(const PresetRef& o) const { return kind == o.kind && idx == o.idx; }
 };
 
+// TEMPORARY dev control: cycles an enum parameter through named values. < name >
+class CycleSelector : public iplug::igraphics::IControl
+{
+public:
+  CycleSelector(const iplug::igraphics::IRECT& bounds, int paramIdx, std::vector<std::string> names);
+  void Draw(iplug::igraphics::IGraphics& g) override;
+  void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+
+private:
+  std::vector<std::string> mNames;
+};
+
 class PresetMenu;
 
 // Compact preset field: < name >. Arrows step through all presets; clicking the name opens the menu.

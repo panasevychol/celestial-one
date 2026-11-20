@@ -49,6 +49,7 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
                                     celestial::AmpProcessor::kMaxInputDb, 0.1, "dB");
   GetParam(kParamTuner)->InitBool("Tuner", false, "", 0, "", "Off", "On");
   GetParam(kParamTunerMute)->InitBool("Tuner Mute", true, "", 0, "", "Off", "On");
+  GetParam(kParamVoicing)->InitEnum("Voicing (temp)", 0, {"A", "B", "C", "D"});
 
   // Factory presets (also listed in the DAW's preset/program menu).
   for (const FactoryPreset& preset : kFactoryPresets)
@@ -120,6 +121,11 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
     // Always visible.
     pGraphics->AttachControl(new ToggleSwitch(layout::kCabX, kParamCab, "CAB", color::kSilver));
     pGraphics->AttachControl(new ToggleSwitch(layout::kTunerX, kParamTuner, "TUNER", color::kLampGreen));
+
+    // TEMPORARY: A/B preamp architecture switch, a plate on the cabinet (not part of the design).
+    pGraphics->AttachControl(new CycleSelector(layout::kVoicingPlate, kParamVoicing,
+                                               {"A \xC2\xB7 4 soft stages", "B \xC2\xB7 hard clip, full lows",
+                                                "C \xC2\xB7 2 stages, full lows", "D \xC2\xB7 hard clip, tight boost"}));
 
     // Last, so it draws on top of everything while open.
     auto* presetMenu = new PresetMenu(pGraphics->GetBounds(), layout::kPresetField, *presetSelector);
@@ -257,6 +263,7 @@ void CelestialOne::UpdateDspParams()
   p.inputDb = static_cast<float>(GetParam(kParamInput)->Value());
   p.outputDb = static_cast<float>(GetParam(kParamOutput)->Value());
   p.cabEnabled = GetParam(kParamCab)->Bool();
+  p.voicing = GetParam(kParamVoicing)->Int();
   mAmp.setParams(p);
 }
 

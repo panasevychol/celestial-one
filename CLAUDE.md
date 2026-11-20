@@ -65,7 +65,7 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Display name is **"Celestial One"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** (no space).
 - Manufacturer `PLUG_MFR "Oleh Panasevych"` is provisional (TODO in `config.h`).
 - Identity is duplicated in `src/CMakeLists.txt`, `src/plugin/config.h` and `src/plugin/resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
-- Parameter enum order in `src/plugin/CelestialOne.h` is saved state: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
+- Parameter enum order in `src/plugin/CelestialOne.h` is saved state: **append only, never reorder or remove** (exception until v0.1.0: the temporary `kParamVoicing` A/B switch may be removed). Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
 
 ## DSP and real-time rules
 

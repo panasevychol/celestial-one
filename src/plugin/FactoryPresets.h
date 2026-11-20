@@ -14,12 +14,12 @@ struct FactoryPreset
 inline constexpr FactoryPreset kFactoryPresets[] = {
   // name               input gain  bass mid  treb pres mstr output
   {"Default",           0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 0.0}, // every knob at noon = parameter defaults
-  {"Clean Sparkle",     0.0, 0.0, 5.5, 5.0, 6.0, 5.0, 5.0, 6.0},
-  {"Warm Edge",         0.0, 2.0, 5.0, 6.0, 6.0, 5.0, 6.0, -2.5},
-  {"Crunch Rhythm",     0.0, 3.5, 5.0, 6.5, 6.0, 5.5, 5.0, -1.5},
-  {"Classic Rock",      0.0, 4.5, 4.5, 7.0, 6.5, 6.0, 6.0, -6.0},
+  {"Clean Sparkle",     0.0, 0.0, 5.5, 5.0, 6.0, 5.0, 5.0, 3.0},
+  {"Warm Edge",         0.0, 2.0, 5.0, 6.0, 6.0, 5.0, 6.0, -3.5},
+  {"Crunch Rhythm",     0.0, 3.5, 5.0, 6.5, 6.0, 5.5, 5.0, -2.0},
+  {"Classic Rock",      0.0, 4.5, 4.5, 7.0, 6.5, 6.0, 6.0, -6.5},
   {"High Gain",         0.0, 6.5, 5.5, 5.5, 6.5, 6.0, 5.0, -2.5},
-  {"Singing Lead",      0.0, 7.0, 4.5, 8.0, 6.0, 5.0, 6.0, -6.0},
+  {"Singing Lead",      0.0, 7.0, 4.5, 8.0, 6.0, 5.0, 6.0, -7.0},
   {"Scooped Metal",     0.0, 8.0, 6.5, 2.5, 7.5, 7.0, 5.0, -2.5},
 };
 

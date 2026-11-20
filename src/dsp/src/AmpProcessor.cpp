@@ -15,18 +15,18 @@ namespace voicing {
 // Preamp: four cascaded stages with moderate gain each (like SLO/5150-style preamps) instead of a
 // few stages hit very hard. Each stage trims more bass (coupling high-passes) and some treble, so
 // the lows stay tight going into saturation and the result is smooth rather than broken/fizzy.
-constexpr double kInputHpHz = 70.0;       // tightens the low end before the first stage
-constexpr double kBrightHz = 1800.0;     // upper-mid bite into the gain stages (bright cap)
-constexpr double kBrightDb = 4.0;
-constexpr double kMidPushHz = 800.0;      // mid-forward character (British voicing)
-constexpr double kMidPushDb = 2.0;
+constexpr double kInputHpHz = 60.0;       // tightens the low end before the first stage
+constexpr double kBrightHz = 1500.0;     // upper-mid bite into the gain stages (bright cap)
+constexpr double kBrightDb = 3.0;
+constexpr double kMidPushHz = 700.0;      // mid-forward character (British voicing)
+constexpr double kMidPushDb = 4.0;
 constexpr double kStageGain[4] = {2.5, 5.0, 5.0, 3.0};
 // Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
 // which under hot input shifted its operating point and sputtered like a blown speaker.
-constexpr double kStageBias[4] = {0.08, -0.12, 0.10, -0.05};
-constexpr double kCoupleHz[4] = {25.0, 160.0, 100.0, 60.0};  // bass trimmed progressively
-constexpr double kMillerHz[4] = {12000.0, 8500.0, 7000.0, 0.0}; // stage 4 uses kFizzHz instead
-constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the last stage
+constexpr double kStageBias[4] = {0.08, -0.12, 0.10, 0.30}; // last stage "cold": rasp and edge
+constexpr double kCoupleHz[4] = {25.0, 120.0, 80.0, 50.0};  // bass trimmed progressively
+constexpr double kMillerHz[4] = {12000.0, 8000.0, 6000.0, 0.0}; // stage 4 uses kFizzHz instead
+constexpr double kFizzHz = 5000.0, kFizzQ = 0.6; // 2nd-order low-pass after the last stage
 // Gain pot: -34..+24 dB with a taper (dB = min + range * k^taper). Measured (440 Hz sine, cab
 // off): 30% THD from about -30 dBFS input at 5 and -57 dBFS at 10; gain 0 stays clean.
 // History 2026-11-10: -40..+20 linear felt too light at 5; -34..+40 (k^0.6, 3 stages) far too
@@ -45,20 +45,21 @@ constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
 constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
 // Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
 // were kept out of the preamp come back here, tight.
-constexpr double kDepthHz = 100.0, kDepthQ = 0.9, kDepthDb = 3.0;
+constexpr double kDepthHz = 110.0, kDepthQ = 0.9, kDepthDb = 4.0;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
-constexpr double kSagAmount = 0.25, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // gentle: strong fast sag pumped and crackled
-constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 12000.0;
+constexpr double kSagAmount = 0.15, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // gentle: strong fast sag pumped and crackled
+constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 9000.0;
 
 // Cabinet (closed-back 4x12 with British-style speakers, approximated by EQ): low cut with a
 // resonance bump, low-mid dip, upper-mid presence peak, cone break-up notch, steep top roll-off.
 constexpr double kCabHpHz = 70.0, kCabHpQ = 1.0;
 constexpr double kCabResHz = 105.0, kCabResQ = 1.5, kCabResDb = 3.0;
-constexpr double kCabScoopHz = 400.0, kCabScoopQ = 0.8, kCabScoopDb = -3.0;
-constexpr double kCabPresHz = 2600.0, kCabPresQ = 1.4, kCabPresDb = 4.0;
+constexpr double kCabScoopHz = 400.0, kCabScoopQ = 0.8, kCabScoopDb = 0.0;
+constexpr double kCabPresHz = 2600.0, kCabPresQ = 1.4, kCabPresDb = 2.5;
 constexpr double kCabNotchHz = 4200.0, kCabNotchQ = 2.0, kCabNotchDb = -4.0;
-constexpr double kCabLp1Hz = 6000.0, kCabLp1Q = 0.8;
-constexpr double kCabLp2Hz = 7500.0, kCabLp2Q = 0.6;
+constexpr double kCabCoreHz = 1200.0, kCabCoreQ = 1.0, kCabCoreDb = 2.0; // the firm upper-mid "core"
+constexpr double kCabLp1Hz = 4800.0, kCabLp1Q = 0.6;
+constexpr double kCabLp2Hz = 5400.0, kCabLp2Q = 1.1;
 
 // Overall
 constexpr double kOutputTrim = 0.7; // brings the default setting to a sensible level
@@ -188,6 +189,7 @@ void AmpProcessor::Cabinet::prepare(double fs)
   sections[4].design(T::Peak, kCabNotchHz, kCabNotchQ, kCabNotchDb, fs);
   sections[5].design(T::LowPass, kCabLp1Hz, kCabLp1Q, 0.0, fs);
   sections[6].design(T::LowPass, kCabLp2Hz, kCabLp2Q, 0.0, fs);
+  sections[7].design(T::Peak, kCabCoreHz, kCabCoreQ, kCabCoreDb, fs);
 }
 
 void AmpProcessor::Cabinet::reset()

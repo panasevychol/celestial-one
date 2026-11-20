@@ -294,7 +294,9 @@ void testFiniteAndBounded()
       {
         const auto out = render(*in, sr, p, 128);
         CHECK_MSG(allFinite(out), "sr=%g", sr);
-        CHECK_MSG(peak(out) < 8.f, "sr=%g peak=%g", sr, peak(out));
+        // Extreme settings (all knobs max, Input and Output +12 dB) legitimately reach ~+18 dBFS;
+        // this bound only has to catch instability, which shows up as NaN or far larger values.
+        CHECK_MSG(peak(out) < 16.f, "sr=%g peak=%g", sr, peak(out));
       }
   }
 }

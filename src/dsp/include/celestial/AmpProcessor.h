@@ -99,7 +99,7 @@ private:
 
   struct Cabinet
   {
-    std::array<Biquad, 7> sections;
+    std::array<Biquad, 8> sections;
     void prepare(double fs);
     void reset();
     double process(double x);

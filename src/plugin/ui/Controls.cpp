@@ -6,7 +6,6 @@
 #include "celestial/PitchDetector.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 using namespace iplug;
@@ -176,44 +175,6 @@ void TunerDisplay::Draw(IGraphics& g)
     g.FillRoundRect(i == fineLit ? lamp : color::kTunerLampOff, lampRect, 2.f);
     g.DrawRoundRect(color::kTunerLampRim, lampRect, 2.f, nullptr, 1.f);
   }
-}
-
-// ---- CycleSelector (temporary) -------------------------------------------------------------
-
-CycleSelector::CycleSelector(const IRECT& bounds, int paramIdx, std::vector<std::string> names)
-: IControl(bounds, paramIdx)
-, mNames(std::move(names))
-{
-}
-
-void CycleSelector::Draw(IGraphics& g)
-{
-  const IRECT& r = mRECT;
-  g.FillRoundRect(color::kStrip.WithOpacity(0.92f), r, 3.f);
-  IStrokeOptions dashed;
-  dashed.mDash.SetDash(std::array<float, 2>{4.f, 3.f}.data(), 0.f, 2);
-  g.PathRoundRect(r.GetPadded(-0.5f), 3.f);
-  g.PathStroke(color::kLampAmber.WithOpacity(0.8f), 1.f, dashed);
-  const float cy = r.MH();
-  g.DrawLine(color::kSilver, r.L + 11.f, cy - 4.f, r.L + 7.f, cy, nullptr, 1.4f);
-  g.DrawLine(color::kSilver, r.L + 7.f, cy, r.L + 11.f, cy + 4.f, nullptr, 1.4f);
-  g.DrawLine(color::kSilver, r.R - 11.f, cy - 4.f, r.R - 7.f, cy, nullptr, 1.4f);
-  g.DrawLine(color::kSilver, r.R - 7.f, cy, r.R - 11.f, cy + 4.f, nullptr, 1.4f);
-  const int n = int(mNames.size());
-  const int idx = GetParam() ? std::clamp(GetParam()->Int(), 0, n - 1) : 0;
-  g.DrawText(IText(11.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle), mNames[size_t(idx)].c_str(),
-             r.GetReducedFromLeft(18.f).GetReducedFromRight(18.f));
-}
-
-void CycleSelector::OnMouseDown(float x, float, const IMouseMod&)
-{
-  const int n = int(mNames.size());
-  if (!GetParam() || n < 2)
-    return;
-  const int cur = std::clamp(GetParam()->Int(), 0, n - 1);
-  const int next = (x < mRECT.L + 18.f) ? (cur + n - 1) % n : (cur + 1) % n;
-  SetValue(GetParam()->ToNormalized(next));
-  SetDirty(true); // sends the new value to the plugin and host
 }
 
 // ---- PresetSelector ------------------------------------------------------------------------

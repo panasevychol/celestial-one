@@ -491,24 +491,6 @@ void testPitchDetectorRejectsSilenceAndNoise()
   CHECK(!detect(noise, fs).valid);
 }
 
-
-void testAllVoicingsAreSafe()
-{
-  // Temporary A/B voicings: each must stay finite, bounded, silent on silence and block-size independent.
-  const auto in = pluck(48000.0, 0.5);
-  const std::vector<float> silence(24000, 0.f);
-  for (int v = 0; v < AmpProcessor::kNumVoicings; ++v)
-  {
-    AmpParams p;
-    p.voicing = v;
-    p.gain = 1.f;
-    const auto out = render(in, 48000.0, p, 1);
-    CHECK_MSG(allFinite(out) && peak(out) < 4.f, "voicing %d peak %g", v, peak(out));
-    CHECK_MSG(render(in, 48000.0, p, 333) == out, "voicing %d depends on block size", v);
-    CHECK_MSG(peak(render(silence, 48000.0, p, 64)) == 0.f, "voicing %d not silent", v);
-  }
-}
-
 } // namespace
 
 int main()
@@ -525,7 +507,6 @@ int main()
   testInputTrimDrivesHarder();
   testCabinetRollsOffHighs();
   testParameterJumpsAreSmooth();
-  testAllVoicingsAreSafe();
   testNoteFromHz();
   testPitchDetectorOnSines();
   testPitchDetectorOnPluckedString();

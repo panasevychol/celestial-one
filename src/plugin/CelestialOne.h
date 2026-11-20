@@ -28,7 +28,6 @@ enum EParams
   kParamInput,
   kParamTuner,
   kParamTunerMute,
-  kParamVoicing, // TEMPORARY A/B preamp architecture switch; remove or make permanent before v0.1.0
   kNumParams
 };
 

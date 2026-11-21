@@ -92,7 +92,18 @@ constexpr Group kMuteGroup{573.f, 73.f};
 constexpr float kInputX = 81.f, kGainX = 155.f;
 constexpr float kToneX[4] = {234.f, 308.f, 382.f, 456.f}; // bass, mid, treble, presence
 constexpr float kMasterX = 535.f, kOutputX = 609.f;
-constexpr float kCabX = 686.f, kTunerX = 742.f, kMuteX = 609.5f;
+constexpr float kCabX = 676.f, kTunerX = 718.f, kMeterX = 756.f, kMuteX = 609.5f;
+constexpr float kSwitchHalfWidth = 20.f; // clickable half-width of a switch (they sit 42 px apart)
+
+// Output level meter (switch group): a column of LED segments in a slot the size of a switch body,
+// and a clip lamp on the switches' lamp row. Segment thresholds in dBFS, bottom to top.
+constexpr int kMeterSegments = 10;
+constexpr float kMeterDb[kMeterSegments] = {-42.f, -36.f, -30.f, -24.f, -18.f, -12.f, -9.f, -6.f, -3.f, -1.f};
+constexpr float kMeterAmberDb = -12.f, kMeterRedDb = -3.f;
+constexpr float kMeterClipDb = -0.1f;     // clip lamp: a sample at or above this
+constexpr float kMeterFallDbPerSec = 24.f; // display falls back at this rate
+constexpr float kMeterClipHoldSec = 2.f;
+constexpr float kMeterHalfWidth = 7.f;
 
 constexpr float kKnobR = 18.f;
 constexpr float kTickInner = 22.f, kTickOuter = 26.f, kTickOuterEnd = 28.f;

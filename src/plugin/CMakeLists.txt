@@ -4,8 +4,10 @@ find_package(iPlug2 REQUIRED)
 
 if(APPLE)
   set(_formats VST3 AU)
+  set(_platform_sources ui/TextEntryStyle.mm)
 else()
   set(_formats VST3)
+  set(_platform_sources)
 endif()
 
 iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
@@ -22,6 +24,8 @@ iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
     ui/StackBackground.cpp
     ui/Controls.h
     ui/Controls.cpp
+    ui/TextEntryStyle.h
+    ${_platform_sources}
   RESOURCES
     resources/fonts/Roboto-Regular.ttf
     resources/fonts/UncialAntiqua-Regular.ttf

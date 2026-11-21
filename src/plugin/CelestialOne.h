@@ -75,4 +75,6 @@ private:
   // Tuner results, written by the audio thread and read by the UI.
   std::atomic<bool> mTunerValid{false};
   std::atomic<float> mTunerHz{0.f};
+  // Highest absolute output sample since the UI last read it (the UI resets it to 0).
+  std::atomic<float> mOutputPeak{0.f};
 };

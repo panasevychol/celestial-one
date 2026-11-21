@@ -38,18 +38,20 @@ constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.5306;
 // Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
 // halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21
 // (it was Mid 6.5, Treble 4.5, Presence 4, Master 6.5 on the old, uncentred scales).
-constexpr double kMidCentre = 0.65, kTrebleCentre = 0.45, kPresenceCentre = 0.40, kMasterCentre = 0.65;
+constexpr double kMidCentre = 0.65, kTrebleCentre = 0.45, kMasterCentre = 0.65; // presence: see kPresenceNoonDb
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
 constexpr double kMasterMinDb = -36.0, kMasterMaxDb = 6.0;
-constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 10.0;
+// Presence: a shelf AFTER the power-amp saturation (before, the saturation squashed it) at 2.8 kHz,
+// where it is audible through the cab. -10 dB at 0, +12 dB at 10, unchanged +0.4 dB at noon.
+constexpr double kPresenceHz = 2800.0, kPresenceMinDb = -10.0, kPresenceNoonDb = 0.4, kPresenceMaxDb = 12.0;
 
 // Active EQ stacked on the passive tone stack (±dB at the knob extremes, 0 dB at noon), so the
 // knobs are clearly audible even after the distortion compresses everything.
-constexpr double kBassHz = 120.0, kBassRangeDb = 8.0;
-constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
-constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
+constexpr double kBassHz = 120.0, kBassRangeDb = 11.0;
+constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 10.0;
+constexpr double kTrebleHz = 2000.0, kTrebleRangeDb = 12.0; // widened 2026-11-21: "knobs barely audible"
 // Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
 // were kept out of the preamp come back here, tight.
 constexpr double kDepthHz = 110.0, kDepthQ = 0.9, kDepthDb = 1.0;
@@ -175,14 +177,14 @@ void AmpProcessor::PowerAmp::reset()
 double AmpProcessor::PowerAmp::process(double x, double masterLin)
 {
   using namespace voicing;
-  x = presence.process(depth.process(x * masterLin));
+  x = depth.process(x * masterLin);
 
   // Sag: a loud recent signal lowers the "supply", which lowers headroom and compresses.
   const double supply = 1.0 / (1.0 + kSagAmount * sag);
   double y = supply * shaper.process(x / supply);
   sag = sagEnv.process(y);
 
-  y = dcBlock.highpass(y);
+  y = presence.process(dcBlock.highpass(y));
   return transformerLp.lowpass(transformerHp.highpass(y));
 }
 
@@ -290,16 +292,16 @@ void AmpProcessor::updateControls()
 
   const double mid = centred(mMid.value, kMidCentre);
   const double treble = centred(mTreble.value, kTrebleCentre);
-  const double presence = centred(mPresence.value, kPresenceCentre);
   mToneStack.setPositions(treble, audioTaper(mBass.value), mid);
   const double fsOs = mSampleRate * kOs;
   auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); }; // -1..+1
   mToneBass.design(Biquad::Type::LowShelf, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
   mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mid), fsOs);
   mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(treble), fsOs);
-  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7,
-                            kPresenceMinDb + (kPresenceMaxDb - kPresenceMinDb) * presence,
-                            mSampleRate * kOs);
+  const double pk = mPresence.value;
+  const double presenceDb = pk <= 0.5 ? kPresenceMinDb + (kPresenceNoonDb - kPresenceMinDb) * 2.0 * pk
+                                      : kPresenceNoonDb + (kPresenceMaxDb - kPresenceNoonDb) * (2.0 * pk - 1.0);
+  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7, presenceDb, fsOs);
 }
 
 void AmpProcessor::processChunk(const float* in, float* out, int n)

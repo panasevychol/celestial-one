@@ -1,11 +1,13 @@
 #include "Controls.h"
 
+#include "TextEntryStyle.h"
 #include "Theme.h"
 
 #include "IGraphics.h"
 #include "celestial/PitchDetector.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace iplug;
@@ -32,9 +34,10 @@ AmpKnob::AmpKnob(float centreX, int paramIdx, const char* label)
 {
   mHideCursorOnDrag = true;
   // Style of the value entry box (double-click).
-  mText = IText(13.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
-  mText.mTextEntryBGColor = color::kStrip;
-  mText.mTextEntryFGColor = color::kLampAmber;
+  mText = IText(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
+  mText.mTextEntryBGColor = color::kBand; // same blue as the label band
+  mText.mTextEntryFGColor = color::kLabel; // selected text is dark: styleTextEntrySelection()
+  DisablePrompt(false); // iPlug2 disables value entry on controls by default
 }
 
 void AmpKnob::OnMouseDown(float x, float y, const IMouseMod& mod)
@@ -49,9 +52,11 @@ void AmpKnob::OnMouseDown(float x, float y, const IMouseMod& mod)
 
 void AmpKnob::OnMouseDblClick(float, float, const IMouseMod&)
 {
-  // Double-click: type a value (e.g. 6.5, or -3 for dB knobs) in a box over the knob.
-  const float cy = layout::kControlY;
-  PromptUserInput(IRECT(mCentreX - 30.f, cy - 11.f, mCentreX + 30.f, cy + 11.f), 0);
+  // Double-click: type a value (e.g. 6.5, or -3 for dB knobs) in the label band above the knob,
+  // where the value is shown on hover.
+  GetUI()->HideMouseCursor(false); // the first click of the double-click started a drag
+  PromptUserInput(IRECT(mCentreX - 34.f, layout::kBandTop, mCentreX + 34.f, layout::kBandBottom), 0);
+  styleTextEntrySelection(GetUI()->GetWindow());
 }
 
 void AmpKnob::OnMouseOver(float x, float y, const IMouseMod& mod)
@@ -105,7 +110,7 @@ void AmpKnob::Draw(IGraphics& g)
 // ---- ToggleSwitch --------------------------------------------------------------------------
 
 ToggleSwitch::ToggleSwitch(float centreX, int paramIdx, const char* label, const IColor& lampColor)
-: ISwitchControlBase(layout::controlRect(centreX, 26.f), paramIdx)
+: ISwitchControlBase(layout::controlRect(centreX, layout::kSwitchHalfWidth), paramIdx)
 , mCentreX(centreX)
 , mLabel(label)
 , mLampColor(lampColor)
@@ -131,6 +136,76 @@ void ToggleSwitch::Draw(IGraphics& g)
   const IRECT lever = on ? IRECT(cx - 7.f, cy - 22.f, cx + 7.f, cy - 6.f) : IRECT(cx - 7.f, cy - 6.f, cx + 7.f, cy + 10.f);
   g.FillRoundRect(color::kLever, lever, 3.f);
   g.FillCircle(on ? mLampColor : color::kLampOff, cx, cy + 23.f, 3.5f);
+}
+
+// ---- LevelMeter ----------------------------------------------------------------------------
+
+namespace {
+double nowSeconds()
+{
+  using namespace std::chrono;
+  return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
+LevelMeter::LevelMeter(float centreX, std::function<float()> readPeak)
+: IControl(layout::controlRect(centreX, layout::kMeterHalfWidth + 6.f))
+, mReadPeak(std::move(readPeak))
+, mCentreX(centreX)
+{
+  mLastPoll = nowSeconds();
+}
+
+bool LevelMeter::IsDirty()
+{
+  using namespace layout;
+  const double now = nowSeconds();
+  const float dt = float(std::min(now - mLastPoll, 0.25));
+  mLastPoll = now;
+
+  const float peak = mReadPeak ? mReadPeak() : 0.f;
+  const float peakDb = peak > 1e-6f ? 20.f * std::log10(peak) : -120.f;
+  mLevelDb = std::max(peakDb, mLevelDb - kMeterFallDbPerSec * dt);
+  if (peakDb >= kMeterClipDb)
+    mClipUntil = now + kMeterClipHoldSec;
+
+  int lit = 0;
+  while (lit < kMeterSegments && mLevelDb >= kMeterDb[lit])
+    ++lit;
+  const bool clip = now < mClipUntil;
+  const bool changed = lit != mLit || clip != mClipShown || IControl::IsDirty();
+  mLit = lit;
+  mClipShown = clip;
+  return changed;
+}
+
+void LevelMeter::OnMouseDown(float, float, const IMouseMod&)
+{
+  mClipUntil = 0.0;
+  SetDirty(false);
+}
+
+void LevelMeter::Draw(IGraphics& g)
+{
+  using namespace layout;
+  drawBandText(g, mCentreX, "LEVEL");
+
+  const float cx = mCentreX, cy = kControlY;
+  const IRECT slot(cx - kMeterHalfWidth, cy - 26.f, cx + kMeterHalfWidth, cy + 14.f); // switch body height
+  g.FillRoundRect(color::kSwitchBody, slot, 3.f);
+  g.DrawRoundRect(color::kSwitchFrame, slot, 3.f, nullptr, 1.f);
+
+  const float top = slot.T + 3.f, bottom = slot.B - 3.f, gap = 1.f;
+  const float h = (bottom - top - gap * (kMeterSegments - 1)) / kMeterSegments;
+  for (int i = 0; i < kMeterSegments; ++i)
+  {
+    const float y1 = bottom - i * (h + gap);
+    const IRECT seg(cx - kMeterHalfWidth + 3.f, y1 - h, cx + kMeterHalfWidth - 3.f, y1);
+    const IColor& on = kMeterDb[i] >= kMeterRedDb ? color::kLampRed
+                       : kMeterDb[i] >= kMeterAmberDb ? color::kLampAmber : color::kLampGreen;
+    g.FillRect(i < mLit ? on : color::kLampOff, seg);
+  }
+  g.FillCircle(mClipShown ? color::kLampRed : color::kLampOff, cx, cy + 23.f, 3.5f);
 }
 
 // ---- TunerDisplay --------------------------------------------------------------------------
@@ -320,10 +395,11 @@ void PresetSelector::startSaveAs()
   const PresetRef cur = current();
   const std::string suggestion = cur.kind == PresetRef::kUser ? nameOf(cur) : std::string("My Preset");
   IText entry(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
-  entry.mTextEntryBGColor = color::kStrip;
-  entry.mTextEntryFGColor = color::kLampAmber;
+  entry.mTextEntryBGColor = color::kBand;
+  entry.mTextEntryFGColor = color::kLabel; // selected text is dark: styleTextEntrySelection()
   GetUI()->CreateTextEntry(*this, entry, mRECT.GetReducedFromLeft(kArrowWidth).GetReducedFromRight(kArrowWidth),
                            suggestion.c_str());
+  styleTextEntrySelection(GetUI()->GetWindow());
 }
 
 void PresetSelector::OnTextEntryCompletion(const char* str, int)

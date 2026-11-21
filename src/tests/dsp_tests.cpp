@@ -1,6 +1,7 @@
 // DSP unit tests. No framework: each check prints a failure and the process exits non-zero.
 
 #include "celestial/AmpProcessor.h"
+#include "celestial/Cabinet.h"
 #include "celestial/Oversampler.h"
 #include "celestial/PitchDetector.h"
 #include "celestial/ToneStack.h"
@@ -320,8 +321,9 @@ void testBlockSizeIndependence()
 void testGainAddsDistortionGradually()
 {
   const double fs = 48000.0;
-  // Quiet input (-34 dBFS): loud enough to distort, not so loud that every setting saturates.
-  const auto in = sine(fs, 220.0, 0.5, 0.02f);
+  // Quiet input (-46 dBFS): loud enough to distort, not so loud that every setting saturates
+  // (the built-in boost adds 9 dB before the preamp).
+  const auto in = sine(fs, 220.0, 0.5, 0.005f);
   double prev = -1;
   for (float g : {0.f, 0.5f, 1.f})
   {
@@ -491,6 +493,54 @@ void testPitchDetectorRejectsSilenceAndNoise()
   CHECK(!detect(noise, fs).valid);
 }
 
+
+// ---- cabinet -------------------------------------------------------------------------------
+
+void testConvolverMatchesDirectConvolution()
+{
+  std::mt19937 rng(9);
+  std::uniform_real_distribution<float> uni(-1.f, 1.f);
+  for (size_t irLen : {size_t(1), size_t(64), size_t(100), size_t(2048)})
+  {
+    std::vector<float> ir(irLen), x(5000);
+    for (float& v : ir) v = uni(rng) * 0.1f;
+    for (float& v : x) v = uni(rng);
+    Convolver conv;
+    conv.prepare(ir);
+    double worst = 0;
+    for (size_t n = 0; n < x.size(); ++n)
+    {
+      double ref = 0;
+      for (size_t k = 0; k < irLen && k <= n; ++k)
+        ref += double(ir[k]) * x[n - k];
+      worst = std::max(worst, std::fabs(double(conv.process(x[n])) - ref));
+    }
+    CHECK_MSG(worst < 1e-4, "IR length %zu: max error %g", irLen, worst);
+  }
+}
+
+void testCabinetIrFollowsTarget()
+{
+  for (double fs : {44100.0, 48000.0, 96000.0})
+  {
+    const auto ir = designCabinetIr(fs, 0.0);
+    CHECK(allFinite(ir));
+    for (double f : {100.0, 500.0, 1000.0, 2500.0, 5000.0, 8000.0})
+    {
+      double re = 0, im = 0;
+      for (size_t i = 0; i < ir.size(); ++i)
+      {
+        re += ir[i] * std::cos(2 * kPi * f * double(i) / fs);
+        im -= ir[i] * std::sin(2 * kPi * f * double(i) / fs);
+      }
+      const double got = db(std::sqrt(re * re + im * im));
+      const double want = cabinetTargetDb(f) - cabinetTargetDb(1000.0);
+      CHECK_MSG(std::fabs(got - want) < 1.5, "fs=%g f=%g: %.1f dB, target %.1f dB", fs, f, got, want);
+    }
+  }
+}
+
+
 } // namespace
 
 int main()
@@ -507,6 +557,8 @@ int main()
   testInputTrimDrivesHarder();
   testCabinetRollsOffHighs();
   testParameterJumpsAreSmooth();
+  testConvolverMatchesDirectConvolution();
+  testCabinetIrFollowsTarget();
   testNoteFromHz();
   testPitchDetectorOnSines();
   testPitchDetectorOnPluckedString();

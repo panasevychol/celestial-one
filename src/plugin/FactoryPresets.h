@@ -1,8 +1,8 @@
 #pragma once
 
 // Factory presets. Knob values use the UI scale 0..10; Input and Output are in dB.
-// Output is chosen per preset so they play at a similar loudness (RMS on the synthetic DI from
-// `celestial-render --make-di`; Clean is only partly compensated so its peaks stay below -6 dBFS,
+// Output is chosen per preset so they play at a similar loudness (RMS on a real guitar DI from the
+// user, 2026-11-21; Clean is only partly compensated so its peaks stay below -6 dBFS,
 // Lead sits a little above rhythm). Re-measure after voicing changes.
 
 struct FactoryPreset
@@ -13,14 +13,14 @@ struct FactoryPreset
 
 inline constexpr FactoryPreset kFactoryPresets[] = {
   // name               input gain  bass mid  treb pres mstr output
-  {"Default",           0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 0.0}, // every knob at noon = parameter defaults
-  {"Clean Sparkle",     0.0, 0.0, 5.5, 5.0, 6.0, 5.0, 5.0, 3.0},
-  {"Warm Edge",         0.0, 2.0, 5.0, 6.0, 6.0, 5.0, 6.0, -3.5},
-  {"Crunch Rhythm",     0.0, 3.5, 5.0, 6.5, 6.0, 5.5, 5.0, -2.0},
-  {"Classic Rock",      0.0, 4.5, 4.5, 7.0, 6.5, 6.0, 6.0, -6.5},
-  {"High Gain",         0.0, 6.5, 5.5, 5.5, 6.5, 6.0, 5.0, -2.5},
-  {"Singing Lead",      0.0, 7.0, 4.5, 8.0, 6.0, 5.0, 6.0, -7.0},
-  {"Scooped Metal",     0.0, 8.0, 6.5, 2.5, 7.5, 7.0, 5.0, -2.5},
+  {"Default",           0.0, 6.0, 5.0, 6.5, 4.5, 4.0, 6.5, 0.0}, // = parameter defaults (voicing picked by ear)
+  {"Clean Sparkle",     0.0, 0.0, 5.5, 5.0, 6.0, 5.0, 7.5, 3.0},
+  {"Warm Edge",         0.0, 2.0, 5.0, 6.0, 5.5, 4.5, 6.0, 4.5},
+  {"Crunch Rhythm",     0.0, 3.5, 5.0, 6.5, 5.0, 4.5, 6.0, 2.5},
+  {"Classic Rock",      0.0, 5.0, 4.5, 7.0, 5.0, 4.5, 6.5, 0.0},
+  {"High Gain",         0.0, 7.5, 5.5, 6.0, 5.0, 4.5, 6.5, 0.0},
+  {"Singing Lead",      0.0, 8.0, 4.5, 8.0, 5.0, 4.0, 6.5, -1.0},
+  {"Scooped Metal",     0.0, 8.5, 6.5, 2.5, 6.5, 6.0, 6.0, 3.0},
 };
 
 inline constexpr int kNumFactoryPresets = int(sizeof(kFactoryPresets) / sizeof(kFactoryPresets[0]));

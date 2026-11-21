@@ -31,7 +31,7 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // off): 30% THD from about -30 dBFS input at 5 and -57 dBFS at 10; gain 0 stays clean.
 // History 2026-11-10: -40..+20 linear felt too light at 5; -34..+40 (k^0.6, 3 stages) far too
 // much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
-constexpr double kGainMinDb = -34.0, kGainMaxDb = 28.0, kGainTaper = 0.85;
+constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.72; // same as before at 6, cleaner at 0 (the boost adds 9 dB)
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
@@ -47,22 +47,19 @@ constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
 // were kept out of the preamp come back here, tight.
 constexpr double kDepthHz = 110.0, kDepthQ = 0.9, kDepthDb = 1.0;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
-constexpr double kSagAmount = 0.15, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // gentle: strong fast sag pumped and crackled
+// Sag: noticeable "bloom" (picked by ear, 2026-11-21); a much stronger, faster sag (0.6 / 8 ms) pumped and crackled.
+constexpr double kSagAmount = 0.35, kSagAttackMs = 30.0, kSagReleaseMs = 350.0;
 constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 11000.0;
 
-// Cabinet (closed-back 4x12 with British-style speakers, approximated by EQ): low cut with a
-// resonance bump, low-mid dip, upper-mid presence peak, cone break-up notch, steep top roll-off.
-constexpr double kCabHpHz = 85.0, kCabHpQ = 1.0;
-constexpr double kCabResHz = 105.0, kCabResQ = 1.5, kCabResDb = 1.0;
-constexpr double kCabScoopHz = 300.0, kCabScoopQ = 0.8, kCabScoopDb = -3.0;
-constexpr double kCabPresHz = 2800.0, kCabPresQ = 1.1, kCabPresDb = 6.5;
-constexpr double kCabNotchHz = 4200.0, kCabNotchQ = 2.0, kCabNotchDb = -2.0;
-constexpr double kCabCoreHz = 1200.0, kCabCoreQ = 1.0, kCabCoreDb = 3.0; // the firm upper-mid "core"
-constexpr double kCabLp1Hz = 6000.0, kCabLp1Q = 0.6;
-constexpr double kCabLp2Hz = 7000.0, kCabLp2Q = 1.1;
+// Built-in boost in front of the preamp: keeps half the lows, cuts the rest below 400 Hz, +6 dB
+// hump at 600 Hz, gentle top cut, +9 dB overall. "Juicy" rather than "dry": chosen by ear.
+constexpr double kBoostLowCutHz = 400.0, kBoostLowKeep = 0.5;
+constexpr double kBoostHumpHz = 600.0, kBoostHumpQ = 0.5, kBoostHumpDb = 6.0;
+constexpr double kBoostHighCutHz = 6000.0, kBoostDb = 9.0;
+
 
 // Overall
-constexpr double kOutputTrim = 0.5; // brings the default setting to a sensible level
+constexpr double kOutputTrim = 0.25; // brings the default setting to a sensible level
 
 // Controls
 constexpr double kControlSmoothMs = 30.0;
@@ -176,33 +173,29 @@ double AmpProcessor::PowerAmp::process(double x, double masterLin)
   return transformerLp.lowpass(transformerHp.highpass(y));
 }
 
-// ---- Cabinet -------------------------------------------------------------------------------
+// ---- Boost -----------------------------------------------------------------------------
 
-void AmpProcessor::Cabinet::prepare(double fs)
+void AmpProcessor::PreBoost::prepare(double fs)
 {
   using namespace voicing;
-  using T = Biquad::Type;
-  sections[0].design(T::HighPass, kCabHpHz, kCabHpQ, 0.0, fs);
-  sections[1].design(T::Peak, kCabResHz, kCabResQ, kCabResDb, fs);
-  sections[2].design(T::Peak, kCabScoopHz, kCabScoopQ, kCabScoopDb, fs);
-  sections[3].design(T::Peak, kCabPresHz, kCabPresQ, kCabPresDb, fs);
-  sections[4].design(T::Peak, kCabNotchHz, kCabNotchQ, kCabNotchDb, fs);
-  sections[5].design(T::LowPass, kCabLp1Hz, kCabLp1Q, 0.0, fs);
-  sections[6].design(T::LowPass, kCabLp2Hz, kCabLp2Q, 0.0, fs);
-  sections[7].design(T::Peak, kCabCoreHz, kCabCoreQ, kCabCoreDb, fs);
+  lowCut.setCutoff(kBoostLowCutHz, fs);
+  highCut.setCutoff(kBoostHighCutHz, fs);
+  hump.design(Biquad::Type::Peak, kBoostHumpHz, kBoostHumpQ, kBoostHumpDb, fs);
+  gain = dbToLin(kBoostDb);
 }
 
-void AmpProcessor::Cabinet::reset()
+void AmpProcessor::PreBoost::reset()
 {
-  for (auto& s : sections)
-    s.reset();
+  lowCut.reset();
+  highCut.reset();
+  hump.reset();
 }
 
-double AmpProcessor::Cabinet::process(double x)
+double AmpProcessor::PreBoost::process(double x)
 {
-  for (auto& s : sections)
-    x = s.process(x);
-  return x;
+  using namespace voicing;
+  const double tight = kBoostLowKeep * x + (1.0 - kBoostLowKeep) * lowCut.highpass(x);
+  return gain * highCut.lowpass(hump.process(tight));
 }
 
 // ---- AmpProcessor --------------------------------------------------------------------------
@@ -215,7 +208,8 @@ void AmpProcessor::prepare(double sampleRate)
   mPreamp.prepare(osRate);
   mToneStack.prepare(osRate);
   mPowerAmp.prepare(osRate);
-  mCabinet.prepare(sampleRate);
+  mBoost.prepare(sampleRate);
+  mCabinet.prepare(designCabinetIr(sampleRate));
 
   const double chunkRate = sampleRate / kChunk;
   for (ControlSmoother* s : {&mGain, &mBass, &mMid, &mTreble, &mPresence, &mMaster})
@@ -238,6 +232,7 @@ void AmpProcessor::reset()
   mToneTreble.reset();
   mPowerAmp.reset();
   mCabinet.reset();
+  mBoost.reset();
 
   // Jump straight to the current settings: no fade-in from stale values.
   mGain.value = clamp01(mParams.gain);
@@ -315,7 +310,7 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
   for (int i = 0; i < n; ++i)
   {
     const double direct = out[i];
-    const double cab = mCabinet.process(direct);
+    const double cab = mCabinet.process(static_cast<float>(direct));
     const double mix = mCabMix.next();
     const double y = direct + mix * (cab - direct);
     out[i] = static_cast<float>(voicing::kOutputTrim * y * mOutputGain.next());
@@ -333,7 +328,9 @@ void AmpProcessor::process(const float* in, float* out, int numSamples)
     const int n = std::min(numSamples - done, kChunk - mPhase);
     // Copy through a local buffer (so `in` and `out` may alias), applying the input trim.
     for (int i = 0; i < n; ++i)
-      mBaseBuffer[i] = in[done + i] * mInputGain.next();
+    {
+      mBaseBuffer[size_t(i)] = static_cast<float>(mBoost.process(in[done + i] * mInputGain.next()));
+    }
     processChunk(mBaseBuffer.data(), out + done, n);
 
     mPhase = (mPhase + n) % kChunk;

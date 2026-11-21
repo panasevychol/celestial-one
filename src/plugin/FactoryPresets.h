@@ -13,14 +13,14 @@ struct FactoryPreset
 
 inline constexpr FactoryPreset kFactoryPresets[] = {
   // name               input gain  bass mid  treb pres mstr output
-  {"Default",           0.0, 6.0, 5.0, 6.5, 4.5, 4.0, 6.5, 0.0}, // = parameter defaults (voicing picked by ear)
-  {"Clean Sparkle",     0.0, 0.0, 5.5, 5.0, 6.0, 5.0, 7.5, 3.0},
-  {"Warm Edge",         0.0, 2.0, 5.0, 6.0, 5.5, 4.5, 6.0, 4.5},
-  {"Crunch Rhythm",     0.0, 3.5, 5.0, 6.5, 5.0, 4.5, 6.0, 2.5},
-  {"Classic Rock",      0.0, 5.0, 4.5, 7.0, 5.0, 4.5, 6.5, 0.0},
-  {"High Gain",         0.0, 7.5, 5.5, 6.0, 5.0, 4.5, 6.5, 0.0},
-  {"Singing Lead",      0.0, 8.0, 4.5, 8.0, 5.0, 4.0, 6.5, -1.0},
-  {"Scooped Metal",     0.0, 8.5, 6.5, 2.5, 6.5, 6.0, 6.0, 3.0},
+  {"Default",           0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 0.0}, // every knob at noon = parameter defaults
+  {"Clean Sparkle",     0.0, 0.0, 5.5, 3.8, 6.4, 5.8, 6.4, 3.0},
+  {"Warm Edge",         0.0, 1.1, 5.0, 4.6, 5.9, 5.4, 4.6, 4.5},
+  {"Crunch Rhythm",     0.0, 2.4, 5.0, 5.0, 5.5, 5.4, 4.6, 2.5},
+  {"Classic Rock",      0.0, 3.9, 4.5, 5.7, 5.5, 5.4, 5.0, 0.0},
+  {"High Gain",         0.0, 6.8, 5.5, 4.6, 5.5, 5.4, 5.0, 0.0},
+  {"Singing Lead",      0.0, 7.4, 4.5, 7.1, 5.5, 5.0, 5.0, -1.0},
+  {"Scooped Metal",     0.0, 8.0, 6.5, 1.9, 6.8, 6.7, 4.6, 3.0},
 };
 
 inline constexpr int kNumFactoryPresets = int(sizeof(kFactoryPresets) / sizeof(kFactoryPresets[0]));

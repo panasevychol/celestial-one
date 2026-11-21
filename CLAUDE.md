@@ -54,6 +54,8 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Windows SDK headers define macros such as `small`, `near`, `far`, `min`, `max`: never use them as identifiers (a variable named `small` broke the MSVC build once).
 - Vector only, drawn with IGraphics in code; the agreed design is docs/PROJECT.md §5. Geometry and colours come from `ui/Theme.h`, not magic numbers in controls.
 - Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/plugin/CMakeLists.txt` (macOS bundle) **and** (2) in `src/plugin/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
+- Knobs: double-click = type a value, right-click = default. This needs `IGRAPHICS_NO_CONTEXT_MENU` (set in `src/plugin/CMakeLists.txt`), which disables the VST3 host context menu on controls.
+- Knob defaults are all at noon; the DSP maps knob → internal position with per-knob centres (`centred()` in `AmpProcessor.cpp`). Change a centre → convert the factory presets too.
 - Amp and tuner controls live in the `amp` / `tuner` control groups; `ApplyTunerModeToUI()` shows one and hides the other.
 - User presets: `src/plugin/UserPresets.*` (text files keyed by parameter **name**, so renaming a parameter's display name breaks old user presets; avoid it). The preset drop-down is our own `PresetMenu`, not iPlug2's popup (that one sizes itself to the text and can't match the field width).
 - Factory presets are a table in `src/plugin/FactoryPresets.h` (UI scale 0..10, dB for Input/Output). Presets never touch the tuner switches. Choosing one from the UI goes through `SendParameterValueFromUI` per parameter so the host sees the change. After voicing changes, re-measure preset loudness and update their Output values.

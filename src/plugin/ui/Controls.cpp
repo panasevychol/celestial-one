@@ -31,6 +31,27 @@ AmpKnob::AmpKnob(float centreX, int paramIdx, const char* label)
 , mLabel(label)
 {
   mHideCursorOnDrag = true;
+  // Style of the value entry box (double-click).
+  mText = IText(13.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
+  mText.mTextEntryBGColor = color::kStrip;
+  mText.mTextEntryFGColor = color::kLampAmber;
+}
+
+void AmpKnob::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+  if (mod.R)
+  {
+    SetValueToDefault(); // right-click: back to noon / 0 dB
+    return;
+  }
+  IKnobControlBase::OnMouseDown(x, y, mod);
+}
+
+void AmpKnob::OnMouseDblClick(float, float, const IMouseMod&)
+{
+  // Double-click: type a value (e.g. 6.5, or -3 for dB knobs) in a box over the knob.
+  const float cy = layout::kControlY;
+  PromptUserInput(IRECT(mCentreX - 30.f, cy - 11.f, mCentreX + 30.f, cy + 11.f), 0);
 }
 
 void AmpKnob::OnMouseOver(float x, float y, const IMouseMod& mod)
@@ -89,6 +110,13 @@ ToggleSwitch::ToggleSwitch(float centreX, int paramIdx, const char* label, const
 , mLabel(label)
 , mLampColor(lampColor)
 {
+}
+
+void ToggleSwitch::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+  if (mod.R)
+    return; // right-click does nothing on switches (the host context menu is disabled)
+  ISwitchControlBase::OnMouseDown(x, y, mod);
 }
 
 void ToggleSwitch::Draw(IGraphics& g)

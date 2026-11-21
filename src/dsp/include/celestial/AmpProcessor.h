@@ -24,13 +24,14 @@ struct AmpParams
   float inputDb = 0.0f;
 
   // Knobs, 0..1 (the UI shows 0..10).
-  // Defaults = the "Default" factory preset (the voicing the user picked by ear on 2026-11-21).
-  float gain = 0.6f;
+  // Defaults: every knob at noon. The knob scales are centred so that noon gives the voicing the
+  // user picked by ear (2026-11-21); see "Knob centres" in AmpProcessor.cpp.
+  float gain = 0.5f;
   float bass = 0.5f;
-  float mid = 0.65f;
-  float treble = 0.45f;
-  float presence = 0.4f;
-  float master = 0.65f;
+  float mid = 0.5f;
+  float treble = 0.5f;
+  float presence = 0.5f;
+  float master = 0.5f;
 
   float outputDb = 0.0f; // Output level, dB
   bool cabEnabled = true;

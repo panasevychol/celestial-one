@@ -31,7 +31,14 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // off): 30% THD from about -30 dBFS input at 5 and -57 dBFS at 10; gain 0 stays clean.
 // History 2026-11-10: -40..+20 linear felt too light at 5; -34..+40 (k^0.6, 3 stages) far too
 // much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
-constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.72; // same as before at 6, cleaner at 0 (the boost adds 9 dB)
+// Taper chosen so the knob at noon gives +6.2 dB, the chosen default voicing (cleaner at 0: the
+// built-in boost adds 9 dB).
+constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.5306;
+
+// Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
+// halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21
+// (it was Mid 6.5, Treble 4.5, Presence 4, Master 6.5 on the old, uncentred scales).
+constexpr double kMidCentre = 0.65, kTrebleCentre = 0.45, kPresenceCentre = 0.40, kMasterCentre = 0.65;
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
@@ -78,6 +85,12 @@ double gainKnobToLin(double k)
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
+
+// Knob position -> internal position, with `centre` at noon (piecewise linear, ends unchanged).
+double centred(double knob, double centre)
+{
+  return knob <= 0.5 ? 2.0 * knob * centre : centre + (knob - 0.5) * 2.0 * (1.0 - centre);
+}
 
 } // namespace
 
@@ -242,7 +255,7 @@ void AmpProcessor::reset()
   mPresence.value = clamp01(mParams.presence);
   mMaster.value = clamp01(mParams.master);
   mGainLinEnd = float(gainKnobToLin(mGain.value));
-  mMasterLinEnd = float(masterKnobToLin(mMaster.value));
+  mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, voicing::kMasterCentre)));
   mPhase = 0;
 
   setParams(mParams);
@@ -273,16 +286,19 @@ void AmpProcessor::updateControls()
   mGainLinStart = mGainLinEnd;
   mGainLinEnd = float(gainKnobToLin(mGain.value));
   mMasterLinStart = mMasterLinEnd;
-  mMasterLinEnd = float(masterKnobToLin(mMaster.value));
+  mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, kMasterCentre)));
 
-  mToneStack.setPositions(mTreble.value, audioTaper(mBass.value), mMid.value);
+  const double mid = centred(mMid.value, kMidCentre);
+  const double treble = centred(mTreble.value, kTrebleCentre);
+  const double presence = centred(mPresence.value, kPresenceCentre);
+  mToneStack.setPositions(treble, audioTaper(mBass.value), mid);
   const double fsOs = mSampleRate * kOs;
-  auto bipolar = [](float knob) { return 2.0 * (double(knob) - 0.5); }; // -1..+1, 0 at noon
+  auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); }; // -1..+1
   mToneBass.design(Biquad::Type::LowShelf, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
-  mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mMid.value), fsOs);
-  mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(mTreble.value), fsOs);
+  mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mid), fsOs);
+  mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(treble), fsOs);
   mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7,
-                            kPresenceMinDb + (kPresenceMaxDb - kPresenceMinDb) * mPresence.value,
+                            kPresenceMinDb + (kPresenceMaxDb - kPresenceMinDb) * presence,
                             mSampleRate * kOs);
 }
 

@@ -27,6 +27,8 @@ iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
     resources/fonts/UncialAntiqua-Regular.ttf
   FORMATS ${_formats}
   LINK celestial_dsp
+  # Right-click on a knob resets it, so iPlug2's host context menu (VST3) on right-click is off.
+  DEFINES IGRAPHICS_NO_CONTEXT_MENU
 )
 
 # Windows: fonts/images must be embedded as Win32 resources, or the UI renders without text.

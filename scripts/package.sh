@@ -3,8 +3,9 @@
 #
 #   scripts/package.sh <macos|windows> <build-dir> <dist-dir>
 #
+# One zip with both plugins (Celestial One and Celestial Bass).
 # macOS: ad-hoc signs the bundles (required on Apple Silicon), then zips VST3 + AU.
-# Windows: zips the VST3 bundle.
+# Windows: zips the VST3 bundles.
 set -euo pipefail
 
 PLATFORM="$1"
@@ -13,7 +14,8 @@ mkdir -p "$3"
 DIST_DIR="$(cd "$3" && pwd)"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NAME="CelestialOne"
+NAME="CelestialOne"                  # package (zip and folder) name
+PLUGINS=(CelestialOne CelestialBass) # bundles in it
 VERSION="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)"
 VERSION="${VERSION#v}"
 
@@ -33,9 +35,11 @@ cp "$ROOT/src/packaging/THIRD_PARTY_NOTICES.txt" "$STAGE/"
 
 case "$PLATFORM" in
   macos)
-    for bundle in "$NAME.vst3" "$NAME.component"; do
-      codesign --force --deep --sign - "$OUT_DIR/$bundle"
-      cp -R "$OUT_DIR/$bundle" "$STAGE/"
+    for plugin in "${PLUGINS[@]}"; do
+      for bundle in "$plugin.vst3" "$plugin.component"; do
+        codesign --force --deep --sign - "$OUT_DIR/$bundle"
+        cp -R "$OUT_DIR/$bundle" "$STAGE/"
+      done
     done
     cp "$ROOT/src/packaging/README-macos.txt" "$STAGE/README.txt"
     ZIP="$DIST_DIR/$NAME-$VERSION-macos.zip"
@@ -43,7 +47,9 @@ case "$PLATFORM" in
     (cd "$DIST_DIR" && ditto -c -k --norsrc --noextattr --noacl --keepParent "$NAME" "$ZIP")
     ;;
   windows)
-    cp -R "$OUT_DIR/$NAME.vst3" "$STAGE/"
+    for plugin in "${PLUGINS[@]}"; do
+      cp -R "$OUT_DIR/$plugin.vst3" "$STAGE/"
+    done
     cp "$ROOT/src/packaging/README-windows.txt" "$STAGE/README.txt"
     ZIP="$DIST_DIR/$NAME-$VERSION-windows-x64.zip"
     rm -f "$ZIP"

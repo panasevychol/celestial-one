@@ -27,17 +27,24 @@ if git diff --cached --name-only --diff-filter=A | grep -qE '^(build[^/]*|dist)/
 fi
 
 # 4. Plugin IDs are final: changing them breaks users' DAW projects.
+#    <folder> <bundle name> <unique id>: Celestial One and Celestial Bass.
 staged() { git show ":$1" 2>/dev/null; }
-config=$(git ls-files -- '*plugin/config.h' | head -1)
-au_plist=$(git ls-files -- '*plugin/resources/CelestialOne-AU-Info.plist' | head -1)
-if [ -n "$config" ]; then
-  staged "$config" | grep -q "PLUG_UNIQUE_ID 'Cel1'" || error "PLUG_UNIQUE_ID in $config must stay 'Cel1'"
-  staged "$config" | grep -q "PLUG_MFR_ID 'COne'"    || error "PLUG_MFR_ID in $config must stay 'COne'"
-fi
-if [ -n "$au_plist" ]; then
-  staged "$au_plist" | grep -q "<string>Cel1</string>" || error "AU subtype in $au_plist must stay Cel1"
-  staged "$au_plist" | grep -q "<string>COne</string>" || error "AU manufacturer in $au_plist must stay COne"
-fi
+check_ids() {
+  local dir=$1 name=$2 id=$3
+  local config au_plist
+  config=$(git ls-files -- "src/$dir/config.h" | head -1)
+  au_plist=$(git ls-files -- "src/$dir/resources/$name-AU-Info.plist" | head -1)
+  if [ -n "$config" ]; then
+    staged "$config" | grep -q "PLUG_UNIQUE_ID '$id'" || error "PLUG_UNIQUE_ID in $config must stay '$id'"
+    staged "$config" | grep -q "PLUG_MFR_ID 'COne'"   || error "PLUG_MFR_ID in $config must stay 'COne'"
+  fi
+  if [ -n "$au_plist" ]; then
+    staged "$au_plist" | grep -q "<string>$id</string>"  || error "AU subtype in $au_plist must stay $id"
+    staged "$au_plist" | grep -q "<string>COne</string>" || error "AU manufacturer in $au_plist must stay COne"
+  fi
+}
+check_ids one CelestialOne Cel1
+check_ids bass CelestialBass Cel2
 
 if [ "$fail" -ne 0 ]; then
   echo "pre-commit: commit blocked (bypass with --no-verify if you really mean it)" >&2

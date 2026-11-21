@@ -20,7 +20,7 @@ constexpr float kDegToRad = 3.14159265f / 180.f;
 
 void drawBandText(IGraphics& g, float cx, const char* text)
 {
-  const IText t(11.f, color::kLabel, font::kLabel, EAlign::Center, EVAlign::Middle);
+  const IText t(11.f, color::kBandText, font::kLabel, EAlign::Center, EVAlign::Middle);
   g.DrawText(t, text, IRECT(cx - 36.f, layout::kBandTop, cx + 36.f, layout::kBandBottom));
 }
 } // namespace
@@ -35,8 +35,8 @@ AmpKnob::AmpKnob(float centreX, int paramIdx, const char* label)
   mHideCursorOnDrag = true;
   // Style of the value entry box (double-click).
   mText = IText(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
-  mText.mTextEntryBGColor = color::kBand; // same blue as the label band
-  mText.mTextEntryFGColor = color::kLabel; // selected text is dark: styleTextEntrySelection()
+  mText.mTextEntryBGColor = color::kBand; // same colour as the label band
+  mText.mTextEntryFGColor = color::kBandText; // selected text is dark: styleTextEntrySelection()
   DisablePrompt(false); // iPlug2 disables value entry on controls by default
 }
 
@@ -85,6 +85,59 @@ void AmpKnob::Draw(IGraphics& g)
     drawBandText(g, mCentreX, mLabel.c_str());
   }
 
+  const float deg = layout::kKnobMinDeg + float(GetValue()) * (layout::kKnobMaxDeg - layout::kKnobMinDeg);
+  const float a = deg * kDegToRad;
+  IStrokeOptions round;
+  round.mCapOption = ELineCap::Round;
+
+  if constexpr (brand::kKnobStyle == brand::KnobStyle::Chunky)
+  {
+    // Seen from above: a round black base and, on top of it, a thick raised grip bar across the
+    // whole diameter that turns with the value, a white line along its pointer half. Shadows and
+    // the sides peeking out below give it height (light from the upper left).
+    using namespace layout;
+    const float cx = mCentreX, cy = kControlY - 1.5f, r = kChunkyKnobR;
+    g.FillCircle(COLOR_BLACK.WithOpacity(0.5f), cx + 1.f, cy + 4.f, r); // clears the scale ticks
+    g.FillCircle(IColor(255, 0x04, 0x04, 0x05), cx, cy + 2.5f, r);
+    g.DrawCircle(IColor(255, 0x22, 0x22, 0x24), cx, cy + 2.5f, r, nullptr, 1.f);
+    g.PathCircle(cx, cy, r);
+    g.PathFill(IPattern::CreateRadialGradient(cx - r * 0.4f, cy - r * 0.5f, r * 1.5f,
+                                              {{IColor(255, 0x2a, 0x2a, 0x2d), 0.f}, {IColor(255, 0x0c, 0x0c, 0x0d), 1.f}}));
+    g.DrawCircle(COLOR_WHITE.WithOpacity(0.10f), cx, cy, r - 0.5f, nullptr, 1.f);
+
+    // The bar, drawn upright (pointer end up) and rotated into place.
+    const float halfLen = r - 1.f, halfW = kChunkyBarHalfWidth; // lifted top stays inside the scale ticks
+    const IRECT bar(-halfW, -halfLen, halfW, halfLen);
+    auto barPath = [&](float dx, float dy, float lift) {
+      g.PathTransformSave();
+      g.PathTransformTranslate(cx + dx, cy + dy - lift);
+      g.PathTransformRotate(deg);
+      g.PathRoundRect(bar, 1.f); // square ends, just the sharp corners softened
+    };
+    barPath(1.5f, 3.f, 0.f); // shadow on the base
+    g.PathFill(COLOR_BLACK.WithOpacity(0.55f));
+    g.PathTransformRestore();
+    barPath(0.f, 0.f, 0.f);  // side of the bar
+    g.PathFill(IColor(255, 0x03, 0x03, 0x03));
+    g.PathTransformRestore();
+    barPath(0.f, 0.f, 2.5f); // top of the bar
+    g.PathFill(IColor(255, 0x1f, 0x1f, 0x22));
+    g.PathTransformRestore();
+
+    // Top face details in the bar's own coordinates.
+    g.PathTransformSave();
+    g.PathTransformTranslate(cx, cy - 2.5f);
+    g.PathTransformRotate(deg);
+    g.PathMoveTo(-halfW + 1.2f, -halfLen + halfW);
+    g.PathLineTo(-halfW + 1.2f, halfLen - halfW);
+    g.PathStroke(COLOR_WHITE.WithOpacity(0.16f), 1.f); // lit edge
+    g.PathMoveTo(0.f, -1.f);
+    g.PathLineTo(0.f, -halfLen + 3.f);
+    g.PathStroke(color::kPointer, 2.6f, round);
+    g.PathTransformRestore();
+    return;
+  }
+
   const float cx = mCentreX, cy = layout::kControlY, r = layout::kKnobR;
   g.FillCircle(color::kKnob, cx, cy, r);
 
@@ -98,10 +151,6 @@ void AmpKnob::Draw(IGraphics& g)
   g.FillCircle(color::kKnobCap, cx, cy, 11.f);
   g.DrawCircle(IColor(255, 0x2e, 0x2e, 0x2e), cx, cy, 11.f, nullptr, 1.f);
 
-  const float deg = layout::kKnobMinDeg + float(GetValue()) * (layout::kKnobMaxDeg - layout::kKnobMinDeg);
-  const float a = deg * kDegToRad;
-  IStrokeOptions round;
-  round.mCapOption = ELineCap::Round;
   g.PathMoveTo(cx + 8.f * std::sin(a), cy - 8.f * std::cos(a));
   g.PathLineTo(cx + (r - 1.5f) * std::sin(a), cy - (r - 1.5f) * std::cos(a));
   g.PathStroke(color::kPointer, 2.8f, round);
@@ -395,7 +444,7 @@ void PresetSelector::startSaveAs()
   const PresetRef cur = current();
   const std::string suggestion = cur.kind == PresetRef::kUser ? nameOf(cur) : std::string("My Preset");
   IText entry(12.f, color::kLampAmber, font::kLabel, EAlign::Center, EVAlign::Middle);
-  entry.mTextEntryBGColor = color::kBand;
+  entry.mTextEntryBGColor = color::kTolexHi;
   entry.mTextEntryFGColor = color::kLabel; // selected text is dark: styleTextEntrySelection()
   GetUI()->CreateTextEntry(*this, entry, mRECT.GetReducedFromLeft(kArrowWidth).GetReducedFromRight(kArrowWidth),
                            suggestion.c_str());
@@ -548,7 +597,7 @@ void PresetMenu::Draw(IGraphics& g)
       {
         const bool selected = row.type == Row::kPreset && row.ref == cur;
         if (i == mHover && row.enabled)
-          g.FillRoundRect(color::kBand, r, 3.f);
+          g.FillRoundRect(color::kTolexHi, r, 3.f);
         IColor c = row.type == Row::kAction ? color::kSilver : (selected ? color::kLampAmber : color::kLabel);
         if (!row.enabled)
           c = color::kLabelDim.WithOpacity(0.5f);

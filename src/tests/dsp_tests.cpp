@@ -1,6 +1,7 @@
 // DSP unit tests. No framework: each check prints a failure and the process exits non-zero.
 
 #include "celestial/AmpProcessor.h"
+#include "celestial/BassProcessor.h"
 #include "celestial/Cabinet.h"
 #include "celestial/Oversampler.h"
 #include "celestial/PitchDetector.h"
@@ -66,9 +67,11 @@ std::vector<float> pluck(double sampleRate, double seconds)
   return v;
 }
 
+// The amp tests run on both processors (same interface): Celestial One and Celestial Bass.
+template <class Amp = AmpProcessor>
 std::vector<float> render(const std::vector<float>& in, double sampleRate, AmpParams params, int blockSize = 256)
 {
-  AmpProcessor amp;
+  Amp amp;
   amp.setParams(params);
   amp.prepare(sampleRate);
   std::vector<float> out(in.size());
@@ -273,13 +276,14 @@ void testOversamplerRejectsImagesAndAliases()
   }
 }
 
+template <class Amp>
 void testFiniteAndBounded()
 {
   AmpParams lo, hi, def;
   lo.gain = lo.bass = lo.mid = lo.treble = lo.presence = lo.master = 0.f;
   hi.gain = hi.bass = hi.mid = hi.treble = hi.presence = hi.master = 1.f;
-  hi.outputDb = AmpProcessor::kMaxOutputDb;
-  hi.inputDb = AmpProcessor::kMaxInputDb;
+  hi.outputDb = Amp::kMaxOutputDb;
+  hi.inputDb = Amp::kMaxInputDb;
 
   std::mt19937 rng(1);
   std::uniform_real_distribution<float> uni(-1.f, 1.f);
@@ -293,7 +297,7 @@ void testFiniteAndBounded()
     for (const AmpParams& p : {lo, hi, def})
       for (const std::vector<float>* in : {static_cast<const std::vector<float>*>(&noise), &hot})
       {
-        const auto out = render(*in, sr, p, 128);
+        const auto out = render<Amp>(*in, sr, p, 128);
         CHECK_MSG(allFinite(out), "sr=%g", sr);
         // Extreme settings (all knobs max, Input and Output +12 dB) legitimately reach ~+18 dBFS;
         // this bound only has to catch instability, which shows up as NaN or far larger values.
@@ -302,20 +306,22 @@ void testFiniteAndBounded()
   }
 }
 
+template <class Amp>
 void testSilenceInSilenceOut()
 {
   const std::vector<float> silence(48000, 0.f);
   AmpParams p;
   p.gain = 1.f;
-  CHECK(peak(render(silence, 48000.0, p, 64)) == 0.f);
+  CHECK(peak(render<Amp>(silence, 48000.0, p, 64)) == 0.f);
 }
 
+template <class Amp>
 void testBlockSizeIndependence()
 {
   const auto in = pluck(48000.0, 0.5);
-  const auto ref = render(in, 48000.0, AmpParams{}, 1);
+  const auto ref = render<Amp>(in, 48000.0, AmpParams{}, 1);
   for (int bs : {16, 64, 333, 1024, 4096})
-    CHECK_MSG(render(in, 48000.0, AmpParams{}, bs) == ref, "block size %d", bs);
+    CHECK_MSG(render<Amp>(in, 48000.0, AmpParams{}, bs) == ref, "block size %d", bs);
 }
 
 void testGainAddsDistortionGradually()
@@ -361,6 +367,7 @@ void testToneControls()
   }
 }
 
+template <class Amp>
 void testInputTrimDrivesHarder()
 {
   // +12 dB input must distort more than -12 dB at the same Gain (it drives the first stages).
@@ -369,10 +376,10 @@ void testInputTrimDrivesHarder()
   AmpParams lo, hi;
   lo.gain = hi.gain = 0.05f; // low gain: at higher settings both ends are already saturated
   lo.cabEnabled = hi.cabEnabled = false;
-  lo.inputDb = AmpProcessor::kMinInputDb;
-  hi.inputDb = AmpProcessor::kMaxInputDb;
+  lo.inputDb = Amp::kMinInputDb;
+  hi.inputDb = Amp::kMaxInputDb;
   const size_t a = in.size() / 2, b = in.size();
-  const double dLo = thd(render(in, fs, lo), fs, 220.0, a, b), dHi = thd(render(in, fs, hi), fs, 220.0, a, b);
+  const double dLo = thd(render<Amp>(in, fs, lo), fs, 220.0, a, b), dHi = thd(render<Amp>(in, fs, hi), fs, 220.0, a, b);
   CHECK_MSG(dHi > 2 * dLo, "thd at -12 dB %g, at +12 dB %g", dLo, dHi);
 }
 
@@ -389,6 +396,7 @@ void testCabinetRollsOffHighs()
   CHECK_MSG(dOff - dOn > 8.0, "cab on %.1f dB, off %.1f dB", dOn, dOff);
 }
 
+template <class Amp>
 void testParameterJumpsAreSmooth()
 {
   // A steady tone; one control jumps mid-way. The sample-to-sample step right after the jump must
@@ -404,8 +412,8 @@ void testParameterJumpsAreSmooth()
     {"bass", [](AmpParams& p) { p.bass = 1.f; }},
     {"treble", [](AmpParams& p) { p.treble = 1.f; }},
     {"presence", [](AmpParams& p) { p.presence = 1.f; }},
-    {"input", [](AmpParams& p) { p.inputDb = AmpProcessor::kMaxInputDb; }},
-    {"output", [](AmpParams& p) { p.outputDb = AmpProcessor::kMaxOutputDb; }},
+    {"input", [](AmpParams& p) { p.inputDb = Amp::kMaxInputDb; }},
+    {"output", [](AmpParams& p) { p.outputDb = Amp::kMaxOutputDb; }},
     {"cab", [](AmpParams& p) { p.cabEnabled = false; }},
   };
   for (const Jump& j : jumps)
@@ -414,7 +422,7 @@ void testParameterJumpsAreSmooth()
     p.gain = 0.f;
     p.bass = p.treble = p.presence = 0.f;
     p.master = 0.3f;
-    AmpProcessor amp;
+    Amp amp;
     amp.setParams(p);
     amp.prepare(fs);
     std::vector<float> out(n);
@@ -431,6 +439,125 @@ void testParameterJumpsAreSmooth()
   }
 }
 
+// ---- bass amp ------------------------------------------------------------------------------
+
+void testBassGainAddsDistortionGradually()
+{
+  // A low note (A1, 55 Hz) played at a moderate level; distortion is measured on the harmonics.
+  const double fs = 48000.0;
+  const auto in = sine(fs, 55.0, 0.6, 0.05f);
+  double prev = -1;
+  for (float g : {0.f, 0.5f, 1.f})
+  {
+    AmpParams p;
+    p.gain = g;
+    p.cabEnabled = false;
+    const double d = thd(render<BassProcessor>(in, fs, p), fs, 55.0, in.size() / 2, in.size());
+    CHECK_MSG(d > prev, "gain=%g thd=%g prev=%g", g, d, prev);
+    prev = d;
+  }
+  // Gain 0 stays clean at a normal playing level.
+  AmpParams clean;
+  clean.gain = 0.f;
+  clean.cabEnabled = false;
+  const auto played = sine(fs, 55.0, 0.6, 0.2f);
+  const double d0 = thd(render<BassProcessor>(played, fs, clean), fs, 55.0, played.size() / 2, played.size());
+  CHECK_MSG(d0 < 0.03, "gain 0 thd=%g", d0);
+}
+
+void testBassKeepsLowsWhenDriven()
+{
+  // At high gain the fundamental of a low E (41 Hz) must stay the strongest part of the output
+  // (the clean low path keeps it; it once cancelled against the distorted path's copy).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 41.2, 0.8, 0.3f);
+  for (float g : {0.7f, 1.f})
+  {
+    AmpParams p;
+    p.gain = g;
+    p.cabEnabled = false;
+    const auto out = render<BassProcessor>(in, fs, p);
+    const size_t a = out.size() / 2, b = out.size();
+    const double fund = toneAmplitude(out, fs, 41.2, a, b);
+    for (int h = 2; h <= 6; ++h)
+    {
+      const double harm = toneAmplitude(out, fs, 41.2 * h, a, b);
+      CHECK_MSG(fund > harm, "gain %g: fundamental %.1f dB, H%d %.1f dB", g, db(fund), h, db(harm));
+    }
+  }
+}
+
+void testBassToneControls()
+{
+  const double fs = 48000.0;
+  auto level = [&](double freq, auto setKnob, float value) {
+    AmpParams p;
+    p.gain = 0.f;
+    p.cabEnabled = false;
+    setKnob(p, value);
+    const auto in = sine(fs, freq, 0.5, 0.02f);
+    return db(toneAmplitude(render<BassProcessor>(in, fs, p), fs, freq, in.size() / 2, in.size()));
+  };
+  struct Case { const char* name; double freq; void (*set)(AmpParams&, float); };
+  const Case cases[] = {
+    {"bass", 50.0, [](AmpParams& p, float v) { p.bass = v; }},
+    {"mid", 600.0, [](AmpParams& p, float v) { p.mid = v; }},
+    {"treble", 4000.0, [](AmpParams& p, float v) { p.treble = v; }},
+  };
+  for (const Case& c : cases)
+  {
+    const double low = level(c.freq, c.set, 0.f), high = level(c.freq, c.set, 1.f);
+    CHECK_MSG(high - low > 12.0, "%s: %.1f dB -> %.1f dB at %g Hz", c.name, low, high, c.freq);
+  }
+}
+
+void testBassBlendCleansTheLows()
+{
+  // High gain, low E (41 Hz). Blend moves the low band from distorted to clean: the 2nd harmonic
+  // (82 Hz, still in the low band) drops, and at no Blend position does the fundamental collapse
+  // (a phase cancellation between the two low bands once made it 30 dB weaker in mid positions).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 41.2, 0.8, 0.3f);
+  double h2AtZero = 0, h2AtTen = 0, fundMin = 1e9, fundMax = 0;
+  for (float b : {0.f, 0.25f, 0.5f, 0.75f, 1.f})
+  {
+    AmpParams p;
+    p.gain = 0.9f;
+    p.presence = b; // Blend
+    p.cabEnabled = false;
+    const auto out = render<BassProcessor>(in, fs, p);
+    const size_t a = out.size() / 2, e = out.size();
+    const double fund = toneAmplitude(out, fs, 41.2, a, e);
+    const double h2 = toneAmplitude(out, fs, 82.4, a, e) / fund;
+    fundMin = std::min(fundMin, fund);
+    fundMax = std::max(fundMax, fund);
+    if (b == 0.f) h2AtZero = h2;
+    if (b == 1.f) h2AtTen = h2;
+  }
+  CHECK_MSG(db(fundMax) - db(fundMin) < 6.0, "fundamental varies %.1f dB over Blend", db(fundMax) - db(fundMin));
+  CHECK_MSG(db(h2AtTen) < db(h2AtZero) - 6.0, "H2 at Blend 0 %.1f dB, at 10 %.1f dB", db(h2AtZero), db(h2AtTen));
+}
+
+void testBassCabinetIrFollowsTarget()
+{
+  for (double fs : {44100.0, 48000.0, 96000.0})
+  {
+    const auto ir = designCabinetIr(fs, 0.0, 7, kBassCabinet);
+    CHECK(allFinite(ir));
+    for (double f : {50.0, 110.0, 400.0, 1000.0, 1800.0, 3000.0, 4500.0})
+    {
+      double re = 0, im = 0;
+      for (size_t i = 0; i < ir.size(); ++i)
+      {
+        re += ir[i] * std::cos(2 * kPi * f * double(i) / fs);
+        im -= ir[i] * std::sin(2 * kPi * f * double(i) / fs);
+      }
+      const double got = db(std::sqrt(re * re + im * im));
+      const double want = cabinetTargetDb(f, kBassCabinet) - cabinetTargetDb(1000.0, kBassCabinet);
+      CHECK_MSG(std::fabs(got - want) < 1.5, "fs=%g f=%g: %.1f dB, target %.1f dB", fs, f, got, want);
+    }
+  }
+}
 
 // ---- tuner ---------------------------------------------------------------------------------
 
@@ -456,7 +583,7 @@ void testNoteFromHz()
 void testPitchDetectorOnSines()
 {
   for (double fs : {44100.0, 48000.0, 96000.0})
-    for (double f : {82.41, 110.0, 146.83, 196.0, 246.94, 329.63, 440.0, 987.77})
+    for (double f : {30.87, 41.20, 55.0, 73.42, 82.41, 110.0, 146.83, 196.0, 246.94, 329.63, 440.0, 987.77}) // from bass low B
     {
       const PitchEstimate e = detect(sine(fs, f, 0.3, 0.3f), fs);
       const double cents = e.valid ? 1200.0 * std::log2(e.hz / f) : 999.0;
@@ -549,14 +676,25 @@ int main()
   testToneStackDigitalMatchesAnalog();
   testOversamplerRoundTrip();
   testOversamplerRejectsImagesAndAliases();
-  testFiniteAndBounded();
-  testSilenceInSilenceOut();
-  testBlockSizeIndependence();
+  testFiniteAndBounded<AmpProcessor>();
+  testSilenceInSilenceOut<AmpProcessor>();
+  testBlockSizeIndependence<AmpProcessor>();
   testGainAddsDistortionGradually();
   testToneControls();
-  testInputTrimDrivesHarder();
+  testInputTrimDrivesHarder<AmpProcessor>();
   testCabinetRollsOffHighs();
-  testParameterJumpsAreSmooth();
+  testParameterJumpsAreSmooth<AmpProcessor>();
+
+  testFiniteAndBounded<BassProcessor>();
+  testSilenceInSilenceOut<BassProcessor>();
+  testBlockSizeIndependence<BassProcessor>();
+  testInputTrimDrivesHarder<BassProcessor>();
+  testParameterJumpsAreSmooth<BassProcessor>();
+  testBassGainAddsDistortionGradually();
+  testBassKeepsLowsWhenDriven();
+  testBassToneControls();
+  testBassBlendCleansTheLows();
+  testBassCabinetIrFollowsTarget();
   testConvolverMatchesDirectConvolution();
   testCabinetIrFollowsTarget();
   testNoteFromHz();

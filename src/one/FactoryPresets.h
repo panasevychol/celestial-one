@@ -5,11 +5,7 @@
 // user, 2026-11-21; Clean is only partly compensated so its peaks stay below -6 dBFS,
 // Lead sits a little above rhythm). Re-measure after voicing changes.
 
-struct FactoryPreset
-{
-  const char* name;
-  double input, gain, bass, mid, treble, presence, master, output;
-};
+#include "FactoryPreset.h"
 
 inline constexpr FactoryPreset kFactoryPresets[] = {
   // name               input gain  bass mid  treb pres mstr output

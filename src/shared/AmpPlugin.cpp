@@ -1,4 +1,4 @@
-#include "CelestialOne.h"
+#include "AmpPlugin.h"
 #include "IPlug_include_in_plug_src.h"
 #include "IControls.h"
 
@@ -11,7 +11,7 @@
 #include <cmath>
 #include <string>
 
-static_assert(PLUG_LATENCY == celestial::AmpProcessor::kLatencySamples, "update PLUG_LATENCY in config.h");
+static_assert(PLUG_LATENCY == celestial::brand::Processor::kLatencySamples, "update PLUG_LATENCY in config.h");
 
 namespace {
 
@@ -32,21 +32,21 @@ constexpr int kTagBackground = 1;
 
 } // namespace
 
-CelestialOne::CelestialOne(const InstanceInfo& info)
+PLUG_CLASS_NAME::PLUG_CLASS_NAME(const InstanceInfo& info)
 : Plugin(info, MakeConfig(kNumParams, kNumPresets))
 {
   const celestial::AmpParams defaults;
-  GetParam(kParamOutput)->InitDouble("Output", 0., celestial::AmpProcessor::kMinOutputDb,
-                                     celestial::AmpProcessor::kMaxOutputDb, 0.1, "dB");
+  GetParam(kParamOutput)->InitDouble("Output", 0., celestial::brand::Processor::kMinOutputDb,
+                                     celestial::brand::Processor::kMaxOutputDb, 0.1, "dB");
   initKnob(GetParam(kParamGain), "Gain", defaults.gain);
   initKnob(GetParam(kParamBass), "Bass", defaults.bass);
   initKnob(GetParam(kParamMid), "Mid", defaults.mid);
   initKnob(GetParam(kParamTreble), "Treble", defaults.treble);
-  initKnob(GetParam(kParamPresence), "Presence", defaults.presence);
+  initKnob(GetParam(kParamPresence), celestial::brand::kPresenceParamName, defaults.presence);
   initKnob(GetParam(kParamMaster), "Master", defaults.master);
   GetParam(kParamCab)->InitBool("Cab", defaults.cabEnabled, "", 0, "", "Off", "On");
-  GetParam(kParamInput)->InitDouble("Input", defaults.inputDb, celestial::AmpProcessor::kMinInputDb,
-                                    celestial::AmpProcessor::kMaxInputDb, 0.1, "dB");
+  GetParam(kParamInput)->InitDouble("Input", defaults.inputDb, celestial::brand::Processor::kMinInputDb,
+                                    celestial::brand::Processor::kMaxInputDb, 0.1, "dB");
   GetParam(kParamTuner)->InitBool("Tuner", false, "", 0, "", "Off", "On");
   GetParam(kParamTunerMute)->InitBool("Tuner Mute", true, "", 0, "", "Off", "On");
 
@@ -81,7 +81,7 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
     pGraphics->AttachControl(new AmpKnob(layout::kInputX, kParamInput, "INPUT"), kNoTag, kAmpGroup);
     pGraphics->AttachControl(new AmpKnob(layout::kGainX, kParamGain, "GAIN"), kNoTag, kAmpGroup);
     const int tone[] = {kParamBass, kParamMid, kParamTreble, kParamPresence};
-    const char* toneLabels[] = {"BASS", "MID", "TREBLE", "PRESENCE"};
+    const char* toneLabels[] = {"BASS", "MID", "TREBLE", celestial::brand::kPresenceLabel};
     for (int i = 0; i < 4; ++i)
       pGraphics->AttachControl(new AmpKnob(layout::kToneX[i], tone[i], toneLabels[i]), kNoTag, kAmpGroup);
     pGraphics->AttachControl(new AmpKnob(layout::kMasterX, kParamMaster, "MASTER"), kNoTag, kAmpGroup);
@@ -135,7 +135,7 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
 }
 
 #if IPLUG_EDITOR
-void CelestialOne::ApplyTunerModeToUI()
+void PLUG_CLASS_NAME::ApplyTunerModeToUI()
 {
   IGraphics* pGraphics = GetUI();
   if (!pGraphics)
@@ -147,7 +147,7 @@ void CelestialOne::ApplyTunerModeToUI()
     bg->SetDirty(false);
 }
 
-void CelestialOne::ApplyFactoryPresetFromUI(int idx)
+void PLUG_CLASS_NAME::ApplyFactoryPresetFromUI(int idx)
 {
   if (idx < 0 || idx >= kNumFactoryPresets)
     return;
@@ -163,7 +163,7 @@ void CelestialOne::ApplyFactoryPresetFromUI(int idx)
   }
 }
 
-void CelestialOne::ApplyUserPresetFromUI(int idx)
+void PLUG_CLASS_NAME::ApplyUserPresetFromUI(int idx)
 {
   const auto& presets = mUserPresets.presets();
   if (idx < 0 || idx >= int(presets.size()))
@@ -181,14 +181,14 @@ void CelestialOne::ApplyUserPresetFromUI(int idx)
   }
 }
 
-void CelestialOne::OnParamChangeUI(int paramIdx, EParamSource)
+void PLUG_CLASS_NAME::OnParamChangeUI(int paramIdx, EParamSource)
 {
   if (paramIdx == kParamTuner)
     ApplyTunerModeToUI();
 }
 #endif
 
-double CelestialOne::PresetValue(const FactoryPreset& p, int paramIdx)
+double PLUG_CLASS_NAME::PresetValue(const FactoryPreset& p, int paramIdx)
 {
   switch (paramIdx)
   {
@@ -207,7 +207,7 @@ double CelestialOne::PresetValue(const FactoryPreset& p, int paramIdx)
   }
 }
 
-UserPresetStore::Values CelestialOne::CurrentPresetValues()
+UserPresetStore::Values PLUG_CLASS_NAME::CurrentPresetValues()
 {
   UserPresetStore::Values values;
   for (int p : kPresetParams)
@@ -215,7 +215,7 @@ UserPresetStore::Values CelestialOne::CurrentPresetValues()
   return values;
 }
 
-int CelestialOne::MatchingUserPreset()
+int PLUG_CLASS_NAME::MatchingUserPreset()
 {
   const auto& presets = mUserPresets.presets();
   for (size_t i = 0; i < presets.size(); ++i)
@@ -233,7 +233,7 @@ int CelestialOne::MatchingUserPreset()
   return -1;
 }
 
-int CelestialOne::MatchingFactoryPreset()
+int PLUG_CLASS_NAME::MatchingFactoryPreset()
 {
   for (int i = 0; i < kNumFactoryPresets; ++i)
   {
@@ -247,7 +247,7 @@ int CelestialOne::MatchingFactoryPreset()
 }
 
 #if IPLUG_DSP
-void CelestialOne::UpdateDspParams()
+void PLUG_CLASS_NAME::UpdateDspParams()
 {
   auto knob = [this](int idx) { return static_cast<float>(GetParam(idx)->Value() / 10.0); };
   celestial::AmpParams p;
@@ -263,7 +263,7 @@ void CelestialOne::UpdateDspParams()
   mAmp.setParams(p);
 }
 
-void CelestialOne::OnReset()
+void PLUG_CLASS_NAME::OnReset()
 {
   mBuffer.assign(static_cast<size_t>(std::max(GetBlockSize(), 1)), 0.f);
   UpdateDspParams();
@@ -273,10 +273,10 @@ void CelestialOne::OnReset()
   const bool muted = GetParam(kParamTuner)->Bool() && GetParam(kParamTunerMute)->Bool();
   mMuteGain.setTarget(muted ? 0.f : 1.f);
   mMuteGain.snapToTarget();
-  SetLatency(celestial::AmpProcessor::kLatencySamples);
+  SetLatency(celestial::brand::Processor::kLatencySamples);
 }
 
-void CelestialOne::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
+void PLUG_CLASS_NAME::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 {
   celestial::ScopedNoDenormals noDenormals;
 

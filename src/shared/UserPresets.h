@@ -1,8 +1,8 @@
 #pragma once
 
-// User presets saved as small text files, one per preset:
-//   macOS:   ~/Library/Application Support/CelestialOne/Presets/<name>.c1preset
-//   Windows: %LOCALAPPDATA%\CelestialOne\Presets\<name>.c1preset
+// User presets saved as small text files, one per preset, in a folder per plugin:
+//   macOS:   ~/Library/Application Support/<CelestialOne|CelestialBass>/Presets/<name>.c1preset
+//   Windows: %LOCALAPPDATA%\<CelestialOne|CelestialBass>\Presets\<name>.c1preset
 // Format: a header line, then "Parameter Name=value" lines. Keyed by parameter name (not index)
 // so presets keep working when parameters are added. UI thread only.
 
@@ -39,7 +39,7 @@ public:
   static constexpr size_t kMaxNameBytes = 60;
   static std::string sanitize(const std::string& name);
 
-  static std::string defaultDirectory();
+  static std::string defaultDirectory(const char* pluginFolder); // e.g. BUNDLE_NAME
 
 private:
   std::string mDir;

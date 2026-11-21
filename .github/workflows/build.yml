@@ -106,16 +106,19 @@ jobs:
             7z x -bso0 pv.zip
             PV="$PWD/pluginval.exe"
           fi
-          VST3="$(find "$GITHUB_WORKSPACE/build/out" -maxdepth 2 -type d -name CelestialOne.vst3 | head -1)"
-          "$PV" --strictness-level 5 --skip-gui-tests --validate-in-process --validate "$VST3"
+          for plugin in CelestialOne CelestialBass; do
+            VST3="$(find "$GITHUB_WORKSPACE/build/out" -maxdepth 2 -type d -name "$plugin.vst3" | head -1)"
+            "$PV" --strictness-level 5 --skip-gui-tests --validate-in-process --validate "$VST3"
+          done
 
       - name: Validate (auval)
         if: matrix.platform == 'macos'
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R build/out/CelestialOne.component ~/Library/Audio/Plug-Ins/Components/
+          cp -R build/out/CelestialOne.component build/out/CelestialBass.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -v aufx Cel1 COne
+          auval -v aufx Cel2 COne
 
       - name: Upload zip
         uses: actions/upload-artifact@v6

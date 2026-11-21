@@ -1,0 +1,1 @@
+celestial_add_plugin(CelestialBass)

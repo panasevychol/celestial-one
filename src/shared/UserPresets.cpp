@@ -45,13 +45,13 @@ UserPresetStore::UserPresetStore(std::string directory)
   refresh();
 }
 
-std::string UserPresetStore::defaultDirectory()
+std::string UserPresetStore::defaultDirectory(const char* pluginFolder)
 {
   try
   {
     WDL_String base;
     iplug::AppSupportPath(base);
-    return fromPath(toPath(base.Get()) / "CelestialOne" / "Presets");
+    return fromPath(toPath(base.Get()) / pluginFolder / "Presets");
   }
   catch (...)
   {

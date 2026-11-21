@@ -1,11 +1,15 @@
 #pragma once
 
+// The iPlug2 wrapper shared by Celestial One and Celestial Bass. Each plugin's folder provides
+// config.h (identity; PLUG_CLASS_NAME names this class), Brand.h (DSP processor, palette, logo)
+// and FactoryPresets.h; this code is compiled once per plugin with that folder's headers.
+
 #include "IPlug_include_in_plug_hdr.h"
 
+#include "Brand.h"
 #include "FactoryPresets.h"
 #include "UserPresets.h"
 
-#include "celestial/AmpProcessor.h"
 #include "celestial/PitchDetector.h"
 #include "celestial/Smoother.h"
 
@@ -22,7 +26,7 @@ enum EParams
   kParamBass,
   kParamMid,
   kParamTreble,
-  kParamPresence,
+  kParamPresence, // Celestial Bass: Blend (Brand.h names it)
   kParamMaster,
   kParamCab,
   kParamInput,
@@ -34,10 +38,10 @@ enum EParams
 using namespace iplug;
 using namespace igraphics;
 
-class CelestialOne final : public Plugin
+class PLUG_CLASS_NAME final : public Plugin
 {
 public:
-  CelestialOne(const InstanceInfo& info);
+  PLUG_CLASS_NAME(const InstanceInfo& info);
 
 #if IPLUG_EDITOR
   void OnParamChangeUI(int paramIdx, EParamSource source) override;
@@ -56,7 +60,7 @@ private:
 #endif
   int MatchingUserPreset();
   UserPresetStore::Values CurrentPresetValues();
-  UserPresetStore mUserPresets{UserPresetStore::defaultDirectory()};
+  UserPresetStore mUserPresets{UserPresetStore::defaultDirectory(BUNDLE_NAME)};
   // Index of the factory preset equal to the current settings (ignoring the tuner), or -1.
   int MatchingFactoryPreset();
   // Value of every parameter for a factory preset, in parameter order.
@@ -65,7 +69,7 @@ private:
 #if IPLUG_DSP
   void UpdateDspParams();
 
-  celestial::AmpProcessor mAmp;
+  celestial::brand::Processor mAmp;
   celestial::PitchDetector mPitch;
   celestial::Smoother mMuteGain;
   bool mTunerWasOn = false;

@@ -11,15 +11,26 @@ namespace celestial {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kIrSeconds = 2048.0 / 48000.0;
 
-// Target curve: (Hz, dB). Log-frequency interpolation between points.
-constexpr double kTarget[][2] = {
+// Guitar: closed-back 4x12, close mic. (Hz, dB)
+constexpr double kGuitarTarget[][2] = {
   {20, -45},   {40, -28},   {60, -12},  {80, -3},   {110, 2},   {150, 0},   {300, -1},  {500, -2},
   {800, 0},    {1200, 1},   {1600, 3},  {2000, 1},  {2500, 6},  {3000, 4},  {3500, 5},  {4200, -3},
   {5000, 2},   {5600, -6},  {6500, -18}, {8000, -30}, {10000, -42}, {14000, -55}, {24000, -70},
 };
-constexpr int kTargetPoints = int(sizeof(kTarget) / sizeof(kTarget[0]));
+
+// Bass: a big closed-back cab of 10" speakers without a horn (8x10-like), close mic. Deep and full:
+// broad +3..4 dB body from 65 to 150 Hz, flat low mids, a mild 1.3-2.4 kHz presence, steep roll-off
+// above 3 kHz (no tweeter). The first version (2026-11-21, more 4x10-like) was 2-3 dB leaner in the
+// lows and thin next to the user's reference. (Hz, dB)
+constexpr double kBassTarget[][2] = {
+  {20, -28},   {30, -12},   {40, -4},   {50, 0},    {65, 2.5},  {85, 3.5},  {110, 4},   {150, 3.5},
+  {250, 2},    {400, 0.5},  {600, 0},   {900, 0},   {1300, 1},  {1800, 1.5}, {2400, 0.5}, {3000, -2},
+  {3600, -6},  {4500, -14}, {5500, -24}, {7000, -35}, {9000, -46}, {12000, -56}, {24000, -70},
+};
+
+template <size_t N>
+constexpr int count(const double (&)[N][2]) { return int(N); }
 
 size_t nextPow2(size_t n)
 {
@@ -31,36 +42,40 @@ size_t nextPow2(size_t n)
 
 } // namespace
 
-double cabinetTargetDb(double f)
+const CabinetCurve kGuitarCabinet{kGuitarTarget, count(kGuitarTarget), 300.0, 600.0, 6000.0, 9000.0, 2048.0 / 48000.0};
+const CabinetCurve kBassCabinet{kBassTarget, count(kBassTarget), 200.0, 400.0, 3000.0, 5000.0, 4096.0 / 48000.0};
+
+double cabinetTargetDb(double f, const CabinetCurve& c)
 {
-  if (f <= kTarget[0][0])
-    return kTarget[0][1];
-  for (int i = 1; i < kTargetPoints; ++i)
-    if (f <= kTarget[i][0])
+  const auto& p = c.points;
+  if (f <= p[0][0])
+    return p[0][1];
+  for (int i = 1; i < c.numPoints; ++i)
+    if (f <= p[i][0])
     {
-      const double t = (std::log(f) - std::log(kTarget[i - 1][0])) / (std::log(kTarget[i][0]) - std::log(kTarget[i - 1][0]));
-      return kTarget[i - 1][1] + t * (kTarget[i][1] - kTarget[i - 1][1]);
+      const double t = (std::log(f) - std::log(p[i - 1][0])) / (std::log(p[i][0]) - std::log(p[i - 1][0]));
+      return p[i - 1][1] + t * (p[i][1] - p[i - 1][1]);
     }
-  return kTarget[kTargetPoints - 1][1];
+  return p[c.numPoints - 1][1];
 }
 
-std::vector<float> designCabinetIr(double fs, double rippleDb, unsigned seed)
+std::vector<float> designCabinetIr(double fs, double rippleDb, unsigned seed, const CabinetCurve& curve)
 {
-  // Ripple: seeded values on a 1/24-octave grid from 300 Hz, faded in/out at 600 Hz and 6-9 kHz.
+  // Ripple: seeded values on a 1/24-octave grid from rippleStartHz, faded in and out at the ends.
   std::mt19937 rng(seed);
   std::normal_distribution<double> nd(0.0, 1.0);
   std::vector<double> grid(300);
   for (double& g : grid)
     g = nd(rng) * rippleDb;
   auto ripple = [&](double f) {
-    if (rippleDb <= 0.0 || f < 300.0 || f > 9000.0)
+    if (rippleDb <= 0.0 || f < curve.rippleStartHz || f > curve.rippleEndHz)
       return 0.0;
-    const double o = 24.0 * std::log2(f / 300.0);
+    const double o = 24.0 * std::log2(f / curve.rippleStartHz);
     const int i = int(o);
     const double t = o - i;
     double w = 1.0;
-    if (f < 600.0) w = (f - 300.0) / 300.0;
-    if (f > 6000.0) w = std::max(0.0, (9000.0 - f) / 3000.0);
+    if (f < curve.rippleFullHz) w = (f - curve.rippleStartHz) / (curve.rippleFullHz - curve.rippleStartHz);
+    if (f > curve.rippleFadeHz) w = std::max(0.0, (curve.rippleEndHz - f) / (curve.rippleEndHz - curve.rippleFadeHz));
     return (grid[size_t(i)] * (1.0 - t) + grid[size_t(i) + 1] * t) * w;
   };
 
@@ -71,7 +86,7 @@ std::vector<float> designCabinetIr(double fs, double rippleDb, unsigned seed)
   {
     const size_t kk = k <= n / 2 ? k : n - k;
     const double f = std::max(1.0, double(kk) * fs / double(n));
-    c[k] = std::log(std::pow(10.0, (cabinetTargetDb(f) + ripple(f)) / 20.0));
+    c[k] = std::log(std::pow(10.0, (cabinetTargetDb(f, curve) + ripple(f)) / 20.0));
   }
   // Real cepstrum, fold to make it causal (minimum phase), back to the spectrum, exponentiate.
   ifftInPlace(c.data(), n);
@@ -84,7 +99,7 @@ std::vector<float> designCabinetIr(double fs, double rippleDb, unsigned seed)
     v = std::exp(v);
   ifftInPlace(c.data(), n);
 
-  const size_t len = size_t(std::lround(kIrSeconds * fs));
+  const size_t len = size_t(std::lround(curve.irSeconds * fs));
   const size_t fade = len / 4;
   std::vector<float> ir(len);
   for (size_t i = 0; i < len; ++i)

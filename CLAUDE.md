@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. The project plan and scope live in 
 
 ## Project in one paragraph
 
-Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. Targets for v0.1: **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as zip files built by CI. Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
+Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. **Celestial Bass** is its bass sibling (since 2026-11-21): same repo, same zip, same wrapper/UI code, its own DSP, IR, colours and IDs. Targets for v0.1: **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as zip files built by CI. Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
 
 ## Git: hands off
 
@@ -17,10 +17,10 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | Path | What |
 |---|---|
 | `src/CMakeLists.txt` | Top-level CMake project (`cmake -S src`). `CELESTIAL_REPO_ROOT` points at the repo root |
-| `src/dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. `celestial::AmpProcessor` is the entry point |
-| `src/plugin/` | Thin iPlug2 wrapper: parameters, UI, `config.h` (plugin identity) |
-| `src/plugin/ui/` | Custom UI drawn in code: `Theme.h` (colours, fonts, layout in base 820x496 coordinates), `StackBackground` (static art, cached layer), `Controls` (knob, switch, tuner display) |
-| `src/plugin/resources/` | AU/VST3 plists, fonts, `main.rc`. iPlug2 requires these at this path |
+| `src/dsp/` | Amp DSP, plain C++17, **no iPlug2 dependency**. Entry points: `celestial::AmpProcessor` (guitar), `celestial::BassProcessor` (bass); same interface (`AmpParams`) |
+| `src/shared/` | Thin iPlug2 wrapper shared by both plugins (`AmpPlugin`: the class is named by `PLUG_CLASS_NAME`), user presets, fonts, `CelestialPlugin.cmake` (`celestial_add_plugin`). Compiled once per plugin with that plugin's headers |
+| `src/shared/ui/` | Custom UI drawn in code: `Theme.h` (colours, fonts, layout in base 820x496 coordinates), `StackBackground` (static art, cached layer), `Controls` (knob, switch, meter, tuner display) |
+| `src/one/`, `src/bass/` | Per plugin: `config.h` (identity), `Brand.h` (DSP class, tolex colours, logo text, crest), `FactoryPresets.h`, `resources/` (AU/VST3 plists, `main.rc`; iPlug2 requires them at this path) |
 | `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
 | `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
 | `src/packaging/` | READMEs and notices copied into release zips |
@@ -33,10 +33,11 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 ```bash
 scripts/setup-sdks.sh                                   # once, downloads VST3 SDK v3.8.0 (MIT)
 cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release # macOS
-cmake --build build                                     # also installs to ~/Library/Audio/Plug-Ins
+cmake --build build                                     # both plugins; also installs to ~/Library/Audio/Plug-Ins
 ctest --test-dir build --output-on-failure
-auval -v aufx Cel1 COne                                 # validate the AU (killall -9 AudioComponentRegistrar first if stale)
+auval -v aufx Cel1 COne; auval -v aufx Cel2 COne        # validate the AUs (killall -9 AudioComponentRegistrar first if stale)
 build/tools/render/celestial-render in.wav out.wav --gain 7 --cab off   # knobs 0..10; --make-di di.wav makes a test DI
+build/tools/render/celestial-render in.wav out.wav --amp bass           # Celestial Bass; --make-bass-di makes a bass DI
 ```
 
 Pre-commit hook: `scripts/hooks/pre-commit` (bash only, no deps). The user enables it with `git config core.hooksPath scripts/hooks`; keep it fast and dependency-free.
@@ -53,21 +54,23 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 
 - Windows SDK headers define macros such as `small`, `near`, `far`, `min`, `max`: never use them as identifiers (a variable named `small` broke the MSVC build once).
 - Vector only, drawn with IGraphics in code; the agreed design is docs/PROJECT.md §5. Geometry and colours come from `ui/Theme.h`, not magic numbers in controls.
-- Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/plugin/CMakeLists.txt` (macOS bundle) **and** (2) in `src/plugin/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
-- Knobs: double-click = type a value, right-click = default. This needs `IGRAPHICS_NO_CONTEXT_MENU` (set in `src/plugin/CMakeLists.txt`), which disables the VST3 host context menu on controls.
+- Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/shared/CelestialPlugin.cmake` (macOS bundle) **and** (2) in both `src/<one|bass>/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
+- Both plugins share all UI code; what differs lives in `Brand.h` (and `config.h`). Keep plugin-specific `if`s out of the shared code where a `Brand.h` constant can do it.
+- Knobs: double-click = type a value, right-click = default. This needs `IGRAPHICS_NO_CONTEXT_MENU` (set in `src/shared/CelestialPlugin.cmake`), which disables the VST3 host context menu on controls.
 - Knob defaults are all at noon; the DSP maps knob → internal position with per-knob centres (`centred()` in `AmpProcessor.cpp`). Change a centre → convert the factory presets too.
 - Amp and tuner controls live in the `amp` / `tuner` control groups; `ApplyTunerModeToUI()` shows one and hides the other.
-- User presets: `src/plugin/UserPresets.*` (text files keyed by parameter **name**, so renaming a parameter's display name breaks old user presets; avoid it). The preset drop-down is our own `PresetMenu`, not iPlug2's popup (that one sizes itself to the text and can't match the field width).
-- Factory presets are a table in `src/plugin/FactoryPresets.h` (UI scale 0..10, dB for Input/Output). Presets never touch the tuner switches. Choosing one from the UI goes through `SendParameterValueFromUI` per parameter so the host sees the change. After voicing changes, re-measure preset loudness and update their Output values.
+- Celestial Bass shows the 4th tone knob (`kParamPresence`) as **Blend** (`kPresenceParamName` in `src/bass/Brand.h`); in `BassProcessor`, `AmpParams::presence` is Blend.
+- User presets: `src/shared/UserPresets.*` (a folder per plugin, text files keyed by parameter **name**, so renaming a parameter's display name breaks old user presets; avoid it). The preset drop-down is our own `PresetMenu`, not iPlug2's popup (that one sizes itself to the text and can't match the field width).
+- Factory presets are a table in `src/<one|bass>/FactoryPresets.h` (UI scale 0..10, dB for Input/Output). Presets never touch the tuner switches. Choosing one from the UI goes through `SendParameterValueFromUI` per parameter so the host sees the change. After voicing changes, re-measure preset loudness and update their Output values.
 - No Xcode here, so the standalone app can't be built and the UI can't be screenshotted locally: ask the user to check visuals in a DAW.
 
 ## Plugin identity (do not break)
 
-- `PLUG_UNIQUE_ID 'Cel1'` and `PLUG_MFR_ID 'COne'` are **final and must never change**: DAW projects reference them.
-- Display name is **"Celestial One"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** (no space).
+- `PLUG_UNIQUE_ID 'Cel1'` (Celestial One), `'Cel2'` (Celestial Bass) and `PLUG_MFR_ID 'COne'` (both) are **final and must never change**: DAW projects reference them. The pre-commit hook checks them.
+- Display names are **"Celestial One"** / **"Celestial Bass"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** / **`CelestialBass`** (no space). The zip and its folder keep the name `CelestialOne` and hold both plugins.
 - Manufacturer `PLUG_MFR "Oleh Panasevych"` is provisional (TODO in `config.h`).
-- Identity is duplicated in `src/CMakeLists.txt`, `src/plugin/config.h` and `src/plugin/resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
-- Parameter enum order in `src/plugin/CelestialOne.h` is saved state: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
+- Identity is duplicated in `src/<one|bass>/CMakeLists.txt` (target name), `config.h` and `resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
+- Parameter enum order in `src/shared/AmpPlugin.h` is saved state for **both** plugins: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
 
 ## DSP and real-time rules
 
@@ -77,9 +80,10 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Mono processing: the first input channel in, copied to all outputs.
 - Results must not depend on host block size or crash at any sample rate (44.1–192 kHz). The tests enforce this: extend them when adding DSP blocks.
 - New DSP goes in `src/dsp/` as small, separately testable blocks, following the chain in docs/PROJECT.md §3.
-- Sound constants (stage gains, filter corners, boost, output trim) live in the `voicing` namespace at the top of `src/dsp/src/AmpProcessor.cpp`. Tune there; report measured effects (THD vs gain, response vs knobs) rather than guessing.
+- Sound constants (stage gains, filter corners, boost, output trim) live in the `voicing` namespace at the top of `src/dsp/src/AmpProcessor.cpp` (bass: `BassProcessor.cpp`). Tune there; report measured effects (THD vs gain, response vs knobs) rather than guessing.
 - The nonlinear part runs 8x oversampled (IIR half-bands, zero latency). Control-rate updates happen every `kChunk` (8) samples aligned to an absolute sample counter, which is what keeps output identical for any host block size. Larger chunks make the tone stack click on fast knob moves (a test catches it).
-- The cabinet is a convolution (`dsp/Cabinet.*`) with our synthetic IR, designed per sample rate in `prepare()`; the convolver must stay zero-latency (direct head + partitioned tail).
+- The cabinet is a convolution (`dsp/Cabinet.*`) with our synthetic IR (a `CabinetCurve` per amp: `kGuitarCabinet`, `kBassCabinet`), designed per sample rate in `prepare()`; the convolver must stay zero-latency (direct head + partitioned tail).
+- Amp-level tests are templates run on both processors; add bass-specific checks next to the `testBass…` ones.
 - Tune by ear on renders of a **real DI** (the user's), not only on the synthetic `--make-di` signal: the synthetic one is much brighter than a real guitar and misled earlier tuning.
 - Latency is `AmpProcessor::kLatencySamples`, currently **0** (IIR oversampling). Keep it 0: REAPER rounds any reported latency up to a whole audio buffer while monitoring, which players hear as lag. `PLUG_LATENCY` in `config.h` must match (static_assert).
 

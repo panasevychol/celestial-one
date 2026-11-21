@@ -54,6 +54,8 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Windows SDK headers define macros such as `small`, `near`, `far`, `min`, `max`: never use them as identifiers (a variable named `small` broke the MSVC build once).
 - Vector only, drawn with IGraphics in code; the agreed design is docs/PROJECT.md §5. Geometry and colours come from `ui/Theme.h`, not magic numbers in controls.
 - Every font/image the UI loads must be (1) listed in `RESOURCES` in `src/plugin/CMakeLists.txt` (macOS bundle) **and** (2) in `src/plugin/resources/main.rc` (Windows). Missing (2) = no text/images on Windows.
+- Knobs: double-click = type a value, right-click = default. This needs `IGRAPHICS_NO_CONTEXT_MENU` (set in `src/plugin/CMakeLists.txt`), which disables the VST3 host context menu on controls.
+- Knob defaults are all at noon; the DSP maps knob → internal position with per-knob centres (`centred()` in `AmpProcessor.cpp`). Change a centre → convert the factory presets too.
 - Amp and tuner controls live in the `amp` / `tuner` control groups; `ApplyTunerModeToUI()` shows one and hides the other.
 - User presets: `src/plugin/UserPresets.*` (text files keyed by parameter **name**, so renaming a parameter's display name breaks old user presets; avoid it). The preset drop-down is our own `PresetMenu`, not iPlug2's popup (that one sizes itself to the text and can't match the field width).
 - Factory presets are a table in `src/plugin/FactoryPresets.h` (UI scale 0..10, dB for Input/Output). Presets never touch the tuner switches. Choosing one from the UI goes through `SendParameterValueFromUI` per parameter so the host sees the change. After voicing changes, re-measure preset loudness and update their Output values.
@@ -75,8 +77,10 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - Mono processing: the first input channel in, copied to all outputs.
 - Results must not depend on host block size or crash at any sample rate (44.1–192 kHz). The tests enforce this: extend them when adding DSP blocks.
 - New DSP goes in `src/dsp/` as small, separately testable blocks, following the chain in docs/PROJECT.md §3.
-- Sound constants (stage gains, filter corners, cab EQ, output trim) live in the `voicing` namespace at the top of `src/dsp/src/AmpProcessor.cpp`. Tune there; report measured effects (THD vs gain, response vs knobs) rather than guessing.
+- Sound constants (stage gains, filter corners, boost, output trim) live in the `voicing` namespace at the top of `src/dsp/src/AmpProcessor.cpp`. Tune there; report measured effects (THD vs gain, response vs knobs) rather than guessing.
 - The nonlinear part runs 8x oversampled (IIR half-bands, zero latency). Control-rate updates happen every `kChunk` (8) samples aligned to an absolute sample counter, which is what keeps output identical for any host block size. Larger chunks make the tone stack click on fast knob moves (a test catches it).
+- The cabinet is a convolution (`dsp/Cabinet.*`) with our synthetic IR, designed per sample rate in `prepare()`; the convolver must stay zero-latency (direct head + partitioned tail).
+- Tune by ear on renders of a **real DI** (the user's), not only on the synthetic `--make-di` signal: the synthetic one is much brighter than a real guitar and misled earlier tuning.
 - Latency is `AmpProcessor::kLatencySamples`, currently **0** (IIR oversampling). Keep it 0: REAPER rounds any reported latency up to a whole audio buffer while monitoring, which players hear as lag. `PLUG_LATENCY` in `config.h` must match (static_assert).
 
 ## Licensing rules

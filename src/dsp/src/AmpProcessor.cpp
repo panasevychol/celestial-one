@@ -15,53 +15,60 @@ namespace voicing {
 // Preamp: four cascaded stages with moderate gain each (like SLO/5150-style preamps) instead of a
 // few stages hit very hard. Each stage trims more bass (coupling high-passes) and some treble, so
 // the lows stay tight going into saturation and the result is smooth rather than broken/fizzy.
-constexpr double kInputHpHz = 70.0;       // tightens the low end before the first stage
-constexpr double kBrightHz = 1800.0;     // upper-mid bite into the gain stages (bright cap)
-constexpr double kBrightDb = 4.0;
-constexpr double kMidPushHz = 800.0;      // mid-forward character (British voicing)
-constexpr double kMidPushDb = 2.0;
-constexpr double kStageGain[4] = {2.5, 5.0, 5.0, 3.0};
+constexpr double kInputHpHz = 100.0;       // tightens the low end before the first stage
+constexpr double kBrightHz = 1500.0;     // upper-mid bite into the gain stages (bright cap)
+constexpr double kBrightDb = 3.0;
+constexpr double kMidPushHz = 1200.0;      // mid-forward character (British voicing)
+constexpr double kMidPushDb = 3.0;
+constexpr double kStageGain[4] = {2.5, 7.0, 5.0, 3.0};
 // Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
 // which under hot input shifted its operating point and sputtered like a blown speaker.
-constexpr double kStageBias[4] = {0.08, -0.12, 0.10, -0.05};
-constexpr double kCoupleHz[4] = {25.0, 160.0, 100.0, 60.0};  // bass trimmed progressively
-constexpr double kMillerHz[4] = {12000.0, 8500.0, 7000.0, 0.0}; // stage 4 uses kFizzHz instead
+constexpr double kStageBias[4] = {0.08, -0.12, 0.10, 0.30}; // last stage "cold": rasp and edge
+constexpr double kCoupleHz[4] = {25.0, 180.0, 100.0, 60.0};  // bass trimmed progressively
+constexpr double kMillerHz[4] = {12000.0, 8000.0, 6000.0, 0.0}; // stage 4 uses kFizzHz instead
 constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the last stage
 // Gain pot: -34..+24 dB with a taper (dB = min + range * k^taper). Measured (440 Hz sine, cab
 // off): 30% THD from about -30 dBFS input at 5 and -57 dBFS at 10; gain 0 stays clean.
 // History 2026-11-10: -40..+20 linear felt too light at 5; -34..+40 (k^0.6, 3 stages) far too
 // much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
-constexpr double kGainMinDb = -34.0, kGainMaxDb = 24.0, kGainTaper = 0.85;
+// Taper chosen so the knob at noon gives +6.2 dB, the chosen default voicing (cleaner at 0: the
+// built-in boost adds 9 dB).
+constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.5306;
+
+// Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
+// halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21
+// (it was Mid 6.5, Treble 4.5, Presence 4, Master 6.5 on the old, uncentred scales).
+constexpr double kMidCentre = 0.65, kTrebleCentre = 0.45, kMasterCentre = 0.65; // presence: see kPresenceNoonDb
 constexpr double kToneStackMakeup = 3.0;
 
 // Power amp
 constexpr double kMasterMinDb = -36.0, kMasterMaxDb = 6.0;
-constexpr double kPresenceHz = 3500.0, kPresenceMinDb = -6.0, kPresenceMaxDb = 10.0;
+// Presence: a shelf AFTER the power-amp saturation (before, the saturation squashed it) at 2.8 kHz,
+// where it is audible through the cab. -10 dB at 0, +12 dB at 10, unchanged +0.4 dB at noon.
+constexpr double kPresenceHz = 2800.0, kPresenceMinDb = -10.0, kPresenceNoonDb = 0.4, kPresenceMaxDb = 12.0;
 
 // Active EQ stacked on the passive tone stack (±dB at the knob extremes, 0 dB at noon), so the
 // knobs are clearly audible even after the distortion compresses everything.
-constexpr double kBassHz = 120.0, kBassRangeDb = 8.0;
-constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 8.0;
-constexpr double kTrebleHz = 2500.0, kTrebleRangeDb = 8.0;
+constexpr double kBassHz = 120.0, kBassRangeDb = 11.0;
+constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 10.0;
+constexpr double kTrebleHz = 2000.0, kTrebleRangeDb = 12.0; // widened 2026-11-21: "knobs barely audible"
 // Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
 // were kept out of the preamp come back here, tight.
-constexpr double kDepthHz = 100.0, kDepthQ = 0.9, kDepthDb = 3.0;
+constexpr double kDepthHz = 110.0, kDepthQ = 0.9, kDepthDb = 1.0;
 constexpr double kPowerBias = 0.08; // nearly symmetric push-pull, a touch of even harmonics
-constexpr double kSagAmount = 0.25, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // gentle: strong fast sag pumped and crackled
-constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 12000.0;
+// Sag: noticeable "bloom" (picked by ear, 2026-11-21); a much stronger, faster sag (0.6 / 8 ms) pumped and crackled.
+constexpr double kSagAmount = 0.35, kSagAttackMs = 30.0, kSagReleaseMs = 350.0;
+constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 11000.0;
 
-// Cabinet (closed-back 4x12 with British-style speakers, approximated by EQ): low cut with a
-// resonance bump, low-mid dip, upper-mid presence peak, cone break-up notch, steep top roll-off.
-constexpr double kCabHpHz = 70.0, kCabHpQ = 1.0;
-constexpr double kCabResHz = 105.0, kCabResQ = 1.5, kCabResDb = 3.0;
-constexpr double kCabScoopHz = 400.0, kCabScoopQ = 0.8, kCabScoopDb = -3.0;
-constexpr double kCabPresHz = 2600.0, kCabPresQ = 1.4, kCabPresDb = 4.0;
-constexpr double kCabNotchHz = 4200.0, kCabNotchQ = 2.0, kCabNotchDb = -4.0;
-constexpr double kCabLp1Hz = 6000.0, kCabLp1Q = 0.8;
-constexpr double kCabLp2Hz = 7500.0, kCabLp2Q = 0.6;
+// Built-in boost in front of the preamp: keeps half the lows, cuts the rest below 400 Hz, +6 dB
+// hump at 600 Hz, gentle top cut, +9 dB overall. "Juicy" rather than "dry": chosen by ear.
+constexpr double kBoostLowCutHz = 400.0, kBoostLowKeep = 0.5;
+constexpr double kBoostHumpHz = 600.0, kBoostHumpQ = 0.5, kBoostHumpDb = 6.0;
+constexpr double kBoostHighCutHz = 6000.0, kBoostDb = 9.0;
+
 
 // Overall
-constexpr double kOutputTrim = 0.7; // brings the default setting to a sensible level
+constexpr double kOutputTrim = 0.25; // brings the default setting to a sensible level
 
 // Controls
 constexpr double kControlSmoothMs = 30.0;
@@ -80,6 +87,12 @@ double gainKnobToLin(double k)
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
+
+// Knob position -> internal position, with `centre` at noon (piecewise linear, ends unchanged).
+double centred(double knob, double centre)
+{
+  return knob <= 0.5 ? 2.0 * knob * centre : centre + (knob - 0.5) * 2.0 * (1.0 - centre);
+}
 
 } // namespace
 
@@ -164,43 +177,40 @@ void AmpProcessor::PowerAmp::reset()
 double AmpProcessor::PowerAmp::process(double x, double masterLin)
 {
   using namespace voicing;
-  x = presence.process(depth.process(x * masterLin));
+  x = depth.process(x * masterLin);
 
   // Sag: a loud recent signal lowers the "supply", which lowers headroom and compresses.
   const double supply = 1.0 / (1.0 + kSagAmount * sag);
   double y = supply * shaper.process(x / supply);
   sag = sagEnv.process(y);
 
-  y = dcBlock.highpass(y);
+  y = presence.process(dcBlock.highpass(y));
   return transformerLp.lowpass(transformerHp.highpass(y));
 }
 
-// ---- Cabinet -------------------------------------------------------------------------------
+// ---- Boost -----------------------------------------------------------------------------
 
-void AmpProcessor::Cabinet::prepare(double fs)
+void AmpProcessor::PreBoost::prepare(double fs)
 {
   using namespace voicing;
-  using T = Biquad::Type;
-  sections[0].design(T::HighPass, kCabHpHz, kCabHpQ, 0.0, fs);
-  sections[1].design(T::Peak, kCabResHz, kCabResQ, kCabResDb, fs);
-  sections[2].design(T::Peak, kCabScoopHz, kCabScoopQ, kCabScoopDb, fs);
-  sections[3].design(T::Peak, kCabPresHz, kCabPresQ, kCabPresDb, fs);
-  sections[4].design(T::Peak, kCabNotchHz, kCabNotchQ, kCabNotchDb, fs);
-  sections[5].design(T::LowPass, kCabLp1Hz, kCabLp1Q, 0.0, fs);
-  sections[6].design(T::LowPass, kCabLp2Hz, kCabLp2Q, 0.0, fs);
+  lowCut.setCutoff(kBoostLowCutHz, fs);
+  highCut.setCutoff(kBoostHighCutHz, fs);
+  hump.design(Biquad::Type::Peak, kBoostHumpHz, kBoostHumpQ, kBoostHumpDb, fs);
+  gain = dbToLin(kBoostDb);
 }
 
-void AmpProcessor::Cabinet::reset()
+void AmpProcessor::PreBoost::reset()
 {
-  for (auto& s : sections)
-    s.reset();
+  lowCut.reset();
+  highCut.reset();
+  hump.reset();
 }
 
-double AmpProcessor::Cabinet::process(double x)
+double AmpProcessor::PreBoost::process(double x)
 {
-  for (auto& s : sections)
-    x = s.process(x);
-  return x;
+  using namespace voicing;
+  const double tight = kBoostLowKeep * x + (1.0 - kBoostLowKeep) * lowCut.highpass(x);
+  return gain * highCut.lowpass(hump.process(tight));
 }
 
 // ---- AmpProcessor --------------------------------------------------------------------------
@@ -213,7 +223,8 @@ void AmpProcessor::prepare(double sampleRate)
   mPreamp.prepare(osRate);
   mToneStack.prepare(osRate);
   mPowerAmp.prepare(osRate);
-  mCabinet.prepare(sampleRate);
+  mBoost.prepare(sampleRate);
+  mCabinet.prepare(designCabinetIr(sampleRate));
 
   const double chunkRate = sampleRate / kChunk;
   for (ControlSmoother* s : {&mGain, &mBass, &mMid, &mTreble, &mPresence, &mMaster})
@@ -236,6 +247,7 @@ void AmpProcessor::reset()
   mToneTreble.reset();
   mPowerAmp.reset();
   mCabinet.reset();
+  mBoost.reset();
 
   // Jump straight to the current settings: no fade-in from stale values.
   mGain.value = clamp01(mParams.gain);
@@ -245,7 +257,7 @@ void AmpProcessor::reset()
   mPresence.value = clamp01(mParams.presence);
   mMaster.value = clamp01(mParams.master);
   mGainLinEnd = float(gainKnobToLin(mGain.value));
-  mMasterLinEnd = float(masterKnobToLin(mMaster.value));
+  mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, voicing::kMasterCentre)));
   mPhase = 0;
 
   setParams(mParams);
@@ -276,17 +288,20 @@ void AmpProcessor::updateControls()
   mGainLinStart = mGainLinEnd;
   mGainLinEnd = float(gainKnobToLin(mGain.value));
   mMasterLinStart = mMasterLinEnd;
-  mMasterLinEnd = float(masterKnobToLin(mMaster.value));
+  mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, kMasterCentre)));
 
-  mToneStack.setPositions(mTreble.value, audioTaper(mBass.value), mMid.value);
+  const double mid = centred(mMid.value, kMidCentre);
+  const double treble = centred(mTreble.value, kTrebleCentre);
+  mToneStack.setPositions(treble, audioTaper(mBass.value), mid);
   const double fsOs = mSampleRate * kOs;
-  auto bipolar = [](float knob) { return 2.0 * (double(knob) - 0.5); }; // -1..+1, 0 at noon
+  auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); }; // -1..+1
   mToneBass.design(Biquad::Type::LowShelf, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
-  mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mMid.value), fsOs);
-  mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(mTreble.value), fsOs);
-  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7,
-                            kPresenceMinDb + (kPresenceMaxDb - kPresenceMinDb) * mPresence.value,
-                            mSampleRate * kOs);
+  mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mid), fsOs);
+  mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(treble), fsOs);
+  const double pk = mPresence.value;
+  const double presenceDb = pk <= 0.5 ? kPresenceMinDb + (kPresenceNoonDb - kPresenceMinDb) * 2.0 * pk
+                                      : kPresenceNoonDb + (kPresenceMaxDb - kPresenceNoonDb) * (2.0 * pk - 1.0);
+  mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7, presenceDb, fsOs);
 }
 
 void AmpProcessor::processChunk(const float* in, float* out, int n)
@@ -313,7 +328,7 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
   for (int i = 0; i < n; ++i)
   {
     const double direct = out[i];
-    const double cab = mCabinet.process(direct);
+    const double cab = mCabinet.process(static_cast<float>(direct));
     const double mix = mCabMix.next();
     const double y = direct + mix * (cab - direct);
     out[i] = static_cast<float>(voicing::kOutputTrim * y * mOutputGain.next());
@@ -331,7 +346,9 @@ void AmpProcessor::process(const float* in, float* out, int numSamples)
     const int n = std::min(numSamples - done, kChunk - mPhase);
     // Copy through a local buffer (so `in` and `out` may alias), applying the input trim.
     for (int i = 0; i < n; ++i)
-      mBaseBuffer[i] = in[done + i] * mInputGain.next();
+    {
+      mBaseBuffer[size_t(i)] = static_cast<float>(mBoost.process(in[done + i] * mInputGain.next()));
+    }
     processChunk(mBaseBuffer.data(), out + done, n);
 
     mPhase = (mPhase + n) % kChunk;

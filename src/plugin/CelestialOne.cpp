@@ -120,6 +120,9 @@ CelestialOne::CelestialOne(const InstanceInfo& info)
     // Always visible.
     pGraphics->AttachControl(new ToggleSwitch(layout::kCabX, kParamCab, "CAB", color::kSilver));
     pGraphics->AttachControl(new ToggleSwitch(layout::kTunerX, kParamTuner, "TUNER", color::kLampGreen));
+    pGraphics->AttachControl(new LevelMeter(layout::kMeterX, [this] {
+      return mOutputPeak.exchange(0.f, std::memory_order_relaxed);
+    }));
 
     // Last, so it draws on top of everything while open.
     auto* presetMenu = new PresetMenu(pGraphics->GetBounds(), layout::kPresetField, *presetSelector);
@@ -310,8 +313,17 @@ void CelestialOne::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 
     mAmp.process(mBuffer.data(), mBuffer.data(), n);
 
+    float peak = 0.f;
     for (int s = 0; s < n; ++s)
+    {
       mBuffer[s] *= mMuteGain.next();
+      peak = std::max(peak, std::fabs(mBuffer[s]));
+    }
+    // Lock-free "max" into the value the level meter reads.
+    float shown = mOutputPeak.load(std::memory_order_relaxed);
+    while (peak > shown && !mOutputPeak.compare_exchange_weak(shown, peak, std::memory_order_relaxed))
+    {
+    }
 
     for (int c = 0; c < nOut; ++c)
       for (int s = 0; s < n; ++s)

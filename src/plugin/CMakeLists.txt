@@ -4,8 +4,10 @@ find_package(iPlug2 REQUIRED)
 
 if(APPLE)
   set(_formats VST3 AU)
+  set(_platform_sources ui/TextEntryStyle.mm)
 else()
   set(_formats VST3)
+  set(_platform_sources)
 endif()
 
 iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
@@ -22,11 +24,15 @@ iplug_add_plugin(${CELESTIAL_PLUGIN_NAME}
     ui/StackBackground.cpp
     ui/Controls.h
     ui/Controls.cpp
+    ui/TextEntryStyle.h
+    ${_platform_sources}
   RESOURCES
     resources/fonts/Roboto-Regular.ttf
     resources/fonts/UncialAntiqua-Regular.ttf
   FORMATS ${_formats}
   LINK celestial_dsp
+  # Right-click on a knob resets it, so iPlug2's host context menu (VST3) on right-click is off.
+  DEFINES IGRAPHICS_NO_CONTEXT_MENU
 )
 
 # Windows: fonts/images must be embedded as Win32 resources, or the UI renders without text.

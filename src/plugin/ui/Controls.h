@@ -13,6 +13,7 @@ namespace celestial::ui {
 
 // Black knob with a knurled skirt and a light pointer. Its label sits in the label band above it
 // and turns into the current value while the knob is hovered or dragged.
+// Double-click: type a value. Right-click: back to the default (noon).
 class AmpKnob : public iplug::igraphics::IKnobControlBase
 {
 public:
@@ -20,6 +21,8 @@ public:
   void Draw(iplug::igraphics::IGraphics& g) override;
   void OnMouseOver(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
   void OnMouseOut() override;
+  void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+  void OnMouseDblClick(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
 
 private:
   float mCentreX;
@@ -32,11 +35,32 @@ class ToggleSwitch : public iplug::igraphics::ISwitchControlBase
 public:
   ToggleSwitch(float centreX, int paramIdx, const char* label, const iplug::igraphics::IColor& lampColor);
   void Draw(iplug::igraphics::IGraphics& g) override;
+  void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override; // left click only
 
 private:
   float mCentreX;
   std::string mLabel;
   iplug::igraphics::IColor mLampColor;
+};
+
+// Output level: LED segments (green / amber / red) plus a clip lamp held for a moment.
+// `readPeak` returns the highest absolute sample since its last call. Click: clear the clip lamp.
+class LevelMeter : public iplug::igraphics::IControl
+{
+public:
+  LevelMeter(float centreX, std::function<float()> readPeak);
+  void Draw(iplug::igraphics::IGraphics& g) override;
+  bool IsDirty() override; // polls the peak; dirty only when the lit segments or the clip lamp change
+  void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+
+private:
+  std::function<float()> mReadPeak;
+  float mCentreX;
+  float mLevelDb = -120.f;  // displayed level (instant attack, linear fall in dB)
+  double mLastPoll = 0.0;   // seconds
+  double mClipUntil = 0.0;  // clip lamp lit until this time
+  int mLit = 0;             // segments drawn last time
+  bool mClipShown = false;
 };
 
 struct TunerReading

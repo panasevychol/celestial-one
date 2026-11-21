@@ -3,9 +3,10 @@
 // Celestial One amp DSP. Framework-independent: no iPlug2, no allocations in process().
 //
 // Signal chain (docs/PROJECT.md §3):
-//   input trim → [8x oversampled: preamp (4 triode-like stages) → tone stack → power amp with sag
-//   and presence → output transformer] → cabinet (bypassable) → output level
+//   input trim → boost → [8x oversampled: preamp (4 triode-like stages) → tone stack → power amp with sag
+//   and presence → output transformer] → cabinet (convolution, bypassable) → output level
 
+#include "celestial/Cabinet.h"
 #include "celestial/Filters.h"
 #include "celestial/Oversampler.h"
 #include "celestial/Shaper.h"
@@ -23,7 +24,8 @@ struct AmpParams
   float inputDb = 0.0f;
 
   // Knobs, 0..1 (the UI shows 0..10).
-  // Defaults: every knob at noon (the "Default" factory preset).
+  // Defaults: every knob at noon. The knob scales are centred so that noon gives the voicing the
+  // user picked by ear (2026-11-21); see "Knob centres" in AmpProcessor.cpp.
   float gain = 0.5f;
   float bass = 0.5f;
   float mid = 0.5f;
@@ -97,9 +99,12 @@ private:
     double process(double x, double masterLin);
   };
 
-  struct Cabinet
+  // Built-in "pedal" in front of the preamp: tight, mid-humped boost (part of the voicing).
+  struct PreBoost
   {
-    std::array<Biquad, 7> sections;
+    OnePole lowCut, highCut;
+    Biquad hump;
+    double gain = 1.0;
     void prepare(double fs);
     void reset();
     double process(double x);
@@ -117,7 +122,8 @@ private:
   // Active EQ after the passive stack, driven by the same knobs: widens their range.
   Biquad mToneBass, mToneMid, mToneTreble;
   PowerAmp mPowerAmp;
-  Cabinet mCabinet;
+  PreBoost mBoost;
+  Convolver mCabinet;
 
   ControlSmoother mGain, mBass, mMid, mTreble, mPresence, mMaster;
   float mGainLinStart = 0.f, mGainLinEnd = 0.f;

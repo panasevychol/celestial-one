@@ -3,6 +3,7 @@ add_library(celestial_dsp STATIC
   src/Oversampler.cpp
   src/PitchDetector.cpp
   src/ToneStack.cpp
+  src/Cabinet.cpp
 )
 target_include_directories(celestial_dsp PUBLIC include)
 target_compile_features(celestial_dsp PUBLIC cxx_std_17)

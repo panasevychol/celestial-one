@@ -20,13 +20,13 @@ constexpr double kGuitarTarget[][2] = {
 };
 
 // Bass: a big closed-back cab of 10" speakers without a horn (8x10-like), close mic. Deep and full:
-// broad +3..4 dB body from 65 to 150 Hz, flat low mids, a mild 1.3-2.4 kHz presence, steep roll-off
-// above 3 kHz (no tweeter). The first version (2026-11-21, more 4x10-like) was 2-3 dB leaner in the
-// lows and thin next to the user's reference. (Hz, dB)
+// +3..3.5 dB body from 65 to 110 Hz, flat low mids, a mild 1.3-2.4 kHz presence, a roll-off from
+// 3 kHz (no tweeter). Revised on the user's DI 2026-11-22 (render "7"): less 150-250 Hz, a softer top.
+// (Hz, dB)
 constexpr double kBassTarget[][2] = {
-  {20, -28},   {30, -12},   {40, -4},   {50, 0},    {65, 2.5},  {85, 3.5},  {110, 4},   {150, 3.5},
-  {250, 2},    {400, 0.5},  {600, 0},   {900, 0},   {1300, 1},  {1800, 1.5}, {2400, 0.5}, {3000, -2},
-  {3600, -6},  {4500, -14}, {5500, -24}, {7000, -35}, {9000, -46}, {12000, -56}, {24000, -70},
+  {20, -26},   {30, -10},   {40, -3},   {50, 1},    {65, 3},    {85, 3.5},  {110, 3},   {150, 2},
+  {250, 0.5},  {400, -1},   {600, -0.5}, {900, 0},  {1300, 1.5}, {1800, 2.5}, {2400, 2}, {3000, 0},
+  {3600, -3},  {4500, -9},  {5500, -18}, {7000, -30}, {9000, -42}, {12000, -54}, {24000, -70},
 };
 
 template <size_t N>

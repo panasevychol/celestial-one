@@ -64,8 +64,9 @@ Input → input trim
   → [8x oversampled]
       → HPF 25 Hz (rumble only: a bass amp keeps its lows)
       → stage 1 (gain 1.0) → Gain pot (−28..+24 dB, k^1.3) → stage 2 (×8) → stage 3 (×4, slightly cold)
-        with +2 dB bright shelf at 1.2 kHz and +3 dB at 500 Hz (low-mid growl) into the stages
-      → Blend: Linkwitz-Riley crossover at 120 Hz; above it always the distorted preamp, below it
+        with stage-2 coupling 180 Hz (Blend: up to 280 Hz), +9 dB bright shelf at 1.5 kHz and +3 dB
+        at 800 Hz into the stages; after them a +8 dB "clank" peak at 2.3 kHz
+      → Blend: Linkwitz-Riley crossover at 150 Hz; above it always the distorted preamp, below it
         a crossfade from the distorted lows (0) to a clean low-passed copy of the input (10)
       → active EQ: bass shelf 60 Hz ±15 dB, mid peak 450 Hz (Q 0.7) ±12 dB, treble shelf 2.5 kHz ±12 dB
       → power amp: Master (−24..+10 dB), depth +4 dB at 60 Hz (Q 0.7), sag 0.5, soft clip (bias 0.12: warmer)
@@ -75,9 +76,17 @@ Input → input trim
   → Output level
 ```
 
-- **Why Blend:** distorting a bass fundamental makes the lows woolly and intermodulated; heavy modern bass keeps a clean, solid low end under the grind, while a raw rock sound distorts everything. Blend 0 = raw, noon = half and half, 10 = clean lows. It also raises the stage-2 coupling (25 → 100 Hz) so less low end goes into the distortion. The clean copy has the preamp's small-signal gain capped at ×3, so at clean settings Blend barely changes the level.
+- **Why Blend:** distorting a bass fundamental makes the lows woolly and intermodulated; heavy modern bass keeps a clean, solid low end under the grind, while a raw rock sound distorts everything. Blend 0 = raw, noon = half and half, 10 = clean lows. It also raises the stage-2 coupling (180 → 280 Hz) so less low end goes into the distortion. The clean copy has the preamp's small-signal gain capped at ×3, so at clean settings Blend barely changes the level.
 - **Phase:** both low bands go through the same LR4 low-pass, so the crossfade is phase-coherent. The first two designs (rising high-passes on the distorted path plus a separate clean low-pass, with Gain or Blend setting the amount) cancelled the fundamental: a saturated stage rebuilds it from the harmonics, phase-shifted by the high-passes, and the clean copy came out nearly opposite (41 Hz up to 30 dB below its 3rd harmonic in mid positions). Now the 41 Hz fundamental stays within ±2.5 dB over the whole Blend range at high gain; a test checks it.
-- **Revoiced toward the reference** (2026-11-22): mid push 800 → 500 Hz, EQ centres moved (bass 80 → 60 Hz, mid 600 → 450 Hz, treble 2 → 2.5 kHz), more Master range and sag, fuller cab curve (+3..4 dB from 65 to 150 Hz, +2 dB at 250 Hz, a milder 1.8 kHz presence) and a +4 dB 60 Hz depth peak. On the test DI the clean sound through the cab now has about the DI's own low-end balance (63 Hz −13 dB rel. 1 kHz; before −19), 250 Hz +4 dB fuller. Possible later, if wanted: a mid-frequency selector and low/high "ultra" switches, as such heads have.
+- **Tuned on the user's real bass DI** (2026-11-22, after "boomy, no clank" on the first build). The DI is very dark: 63–250 Hz about +20 dB above 1 kHz, 2 kHz −14, 4 kHz −36 (the synthetic DI had 63 Hz −12). All that low end went into the distortion, which saturated on it and crushed the weak top, so Treble hardly showed; and a heavily saturated stage sets its own spectral tilt, so brightness fed into it does little. Changes, picked by the user from renders ("7" and "10", which differ only in Blend 6/8; 2 and 3 had the wanted bite but "cut the ear" with no low end):
+  - stage-2 coupling 25 → 180 Hz (Blend raises it to 280 Hz instead of 100), crossover 120 → 150 Hz;
+  - bright shelf into the stages 1.2 kHz +2 → 1.5 kHz +9 dB, mid push 500 → 800 Hz +3 dB;
+  - a **"clank" peak after the distortion**: +8 dB at 2.3 kHz, Q 1.1 (3 kHz was too harsh);
+  - cab: less 150–250 Hz, softer top (3.6 kHz −3, 4.5 kHz −9);
+  - output trim so Default plays at about −18 dBFS RMS on the user's DI; presets re-levelled on it. Grind Drive: Blend 7.
+  - Result on the DI at Grind Drive (dB rel. 1 kHz): 125 Hz +13 → +7, 250 Hz +10 → +5, 2 kHz −12 → −6.5, 4 kHz −30 → −22.5. Clean (Gain 0) is about 14 dB quieter than noon; Clean Round needs Output +12.
+  - Measurement note: steep spectra need steep octave filters (8th order), or 2 kHz energy leaks into the 4 kHz reading.
+- **Revoiced toward the reference** (2026-11-22, first pass): mid push 800 → 500 Hz, EQ centres moved (bass 80 → 60 Hz, mid 600 → 450 Hz, treble 2 → 2.5 kHz), more Master range and sag, fuller cab curve (+3..4 dB from 65 to 150 Hz, +2 dB at 250 Hz, a milder 1.8 kHz presence) and a +4 dB 60 Hz depth peak. On the test DI the clean sound through the cab now has about the DI's own low-end balance (63 Hz −13 dB rel. 1 kHz; before −19), 250 Hz +4 dB fuller. Possible later, if wanted: a mid-frequency selector and low/high "ultra" switches, as such heads have.
 - **First voicing** (2026-11-21/22) by measurement on a synthetic Karplus-Strong bass DI (`celestial-render --make-bass-di`, peaks −6 dBFS). On it: noon (Blend noon) reaches 30 % THD of a 110 Hz tone at about −15 dBFS (6 on the dial), 10 at −42 dBFS. Tone knobs (knob 10 minus 0): bass 14 dB at 40 Hz, mid 16 dB at 500 Hz, treble about 14 dB at 4 kHz. **To be tuned by ear on the user's real bass DI** (the synthetic guitar DI misled the guitar voicing before).
 - Tuner: the shared pitch detector covers bass (tested down to low B, 30.9 Hz).
 - Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (Blend 1: raw), Scooped Growl; loudness-matched on the synthetic DI (re-measure on a real one).

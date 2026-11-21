@@ -52,7 +52,7 @@ private:
   {
     static constexpr int kStages = 3;
     OnePole inputHp;
-    Biquad bright, midPush, fizz;
+    Biquad bright, midPush, fizz, clank;
     Biquad xHighD[2], xLowD[2], xLowClean[2]; // Linkwitz-Riley crossover (2 Butterworth biquads each)
     std::array<TriodeShaper, kStages> shaper;
     std::array<OnePole, kStages> couple;

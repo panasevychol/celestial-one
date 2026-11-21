@@ -22,13 +22,18 @@ constexpr double kInputHpHz = 25.0; // sub-sonic rumble only: a bass amp keeps i
 // Preamp: stage 1 has little gain so Gain 0 stays clean on hard hits; the gain pot follows it.
 constexpr double kStageGain[3] = {1.0, 8.0, 4.0};
 constexpr double kStageBias[3] = {0.05, -0.10, 0.10}; // last stage a bit "cold": grind, even harmonics (0.25 gave 4% H2 even at Gain 0)
-constexpr double kCoupleHz[3] = {10.0, 25.0, 15.0};   // stage 2 rises with Blend, see kBlendCoupleHz
+// Stage 2 coupling: 180 Hz keeps the DI's big 63-250 Hz energy out of the distortion (it crushed the
+// highs and boomed, 2026-11-22); rises further with Blend, see kBlendCoupleHz.
+constexpr double kCoupleHz[3] = {10.0, 180.0, 15.0};
 constexpr double kMillerHz[3] = {14000.0, 9000.0, 0.0};
 constexpr double kFizzHz = 7000.0, kFizzQ = 0.6;      // after the last stage
-// Into the gain stages: a little upper-mid bite (string "clank") and a low-mid push, so the
-// distortion growls in the low mids instead of farting out in the lows (was 800 Hz +2 dB).
-constexpr double kBrightHz = 1200.0, kBrightDb = 2.0;
-constexpr double kMidPushHz = 500.0, kMidPushDb = 3.0;
+// "Clank" after the distortion (a heavily saturated stage sets its own top, so treble fed into it
+// hardly shows; added afterwards it does). 2.3 kHz rather than 3 kHz: 3 kHz "cut the ear".
+constexpr double kClankHz = 2300.0, kClankQ = 1.1, kClankDb = 8.0;
+// Into the gain stages: upper-mid bite and a mid push, so the distortion grinds in the mids. Real
+// bass DIs are dark (the user's: 2 kHz -14 dB, 4 kHz -36 dB rel. 1 kHz), hence the big shelf.
+constexpr double kBrightHz = 1500.0, kBrightDb = 9.0;
+constexpr double kMidPushHz = 800.0, kMidPushDb = 3.0;
 
 // Gain pot (between stages 1 and 2): dB = min + range * k^taper.
 constexpr double kGainMinDb = -28.0, kGainMaxDb = 24.0, kGainTaper = 1.3;
@@ -43,9 +48,9 @@ constexpr double kGainMinDb = -28.0, kGainMaxDb = 24.0, kGainTaper = 1.3;
 // Blend barely changes the level, and at high gain the clean lows sit just under the saturated ones.
 // Blend also tightens what goes into the distortion: stage-2 coupling from kCoupleHz[1] up to
 // kBlendCoupleHz (less low-end intermodulation in the mids).
-constexpr double kCrossoverHz = 120.0;
+constexpr double kCrossoverHz = 150.0;
 constexpr double kCleanMaxGain = 3.0;
-constexpr double kBlendCoupleHz = 100.0;
+constexpr double kBlendCoupleHz = 280.0;
 constexpr double kSmallSignalGain = 1.0 * 8.0 * 4.0; // stage gains (times the gain pot)
 
 // Active EQ, ±dB at the knob ends, flat at noon.
@@ -62,7 +67,7 @@ constexpr double kDepthHz = 60.0, kDepthQ = 0.7, kDepthDb = 4.0; // round low-en
 constexpr double kSagAmount = 0.5, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // was 0.4
 constexpr double kTransformerHpHz = 25.0, kTransformerLpHz = 10000.0;
 
-constexpr double kOutputTrim = 0.36; // default setting to a sensible level (Default ≈ -19 dBFS RMS on the test DI)
+constexpr double kOutputTrim = 0.64; // Default ≈ -18 dBFS RMS on the user's real bass DI (2026-11-22)
 
 constexpr double kControlSmoothMs = 30.0;
 constexpr double kCabFadeMs = 10.0;
@@ -93,6 +98,7 @@ void BassProcessor::Preamp::prepare(double fs)
   bright.design(Biquad::Type::HighShelf, kBrightHz, 0.7, kBrightDb, fs);
   midPush.design(Biquad::Type::Peak, kMidPushHz, 0.8, kMidPushDb, fs);
   fizz.design(Biquad::Type::LowPass, kFizzHz, kFizzQ, 0.0, fs);
+  clank.design(Biquad::Type::Peak, kClankHz, kClankQ, kClankDb, fs);
   for (int i = 0; i < kStages; ++i)
   {
     shaper[i].setBias(kStageBias[i]);
@@ -121,6 +127,7 @@ void BassProcessor::Preamp::reset()
   bright.reset();
   midPush.reset();
   fizz.reset();
+  clank.reset();
   for (Biquad* b : {&xHighD[0], &xHighD[1], &xLowD[0], &xLowD[1], &xLowClean[0], &xLowClean[1]})
     b->reset();
   for (int i = 0; i < kStages; ++i)
@@ -144,7 +151,7 @@ double BassProcessor::Preamp::process(double x, double gainLin, double blend, do
   x = miller[1].lowpass(couple[1].highpass(x));
 
   x = shaper[2].process(kStageGain[2] * midPush.process(x));
-  x = fizz.process(couple[2].highpass(x));
+  x = clank.process(fizz.process(couple[2].highpass(x)));
 
   const double high = xHighD[1].process(xHighD[0].process(x));
   const double low = xLowD[1].process(xLowD[0].process(x));

@@ -30,6 +30,7 @@ public:
   static constexpr float kMaxInputDb = 12.0f;
   static constexpr float kMinOutputDb = -60.0f;
   static constexpr float kMaxOutputDb = 12.0f;
+  static constexpr bool kBoostDefault = false;
   static constexpr int kLatencySamples = Oversampler::kLatency;
 
   void prepare(double sampleRate); // not real-time safe
@@ -90,6 +91,7 @@ private:
   };
 
   void updateControls(); // once per chunk
+  void updateModeTargets();
   void processChunk(const float* in, float* out, int n);
 
   double mSampleRate = 48000.0;
@@ -102,9 +104,10 @@ private:
   PowerAmp mPowerAmp;
   Convolver mCabinet;
 
-  ControlSmoother mGain, mBass, mMid, mTreble, mBlend, mMaster;
+  ControlSmoother mGain, mBass, mMid, mTreble, mBlend, mMaster, mBoost;
   float mDriveStart = 0.f, mDriveEnd = 0.f, mMixStart = 0.f, mMixEnd = 0.f;
-  float mAmpGainLin = 0.f;
+  float mAmpGainStart = 0.f, mAmpGainEnd = 0.f; // amp gain pot (BOOST off: GAIN; on: fixed)
+  float mLevelStart = 1.f, mLevelEnd = 1.f;     // mode-dependent make-up after the power amp
   float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
   float mBlendPos = 0.5f, mCleanGain = 0.f;
   int mPhase = 0;

@@ -16,7 +16,7 @@ A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, 
 
 - **Windows x64:** VST3, shipped as a `.zip` with the `.vst3` bundle and a short README (where to copy it)
 - **macOS (universal: Apple Silicon + Intel):** VST3 + AU, shipped as a `.zip` with the bundles and a short README (where to copy them, how to clear the Gatekeeper quarantine)
-- Built-in tuner, 8 factory presets and user presets (see §5)
+- Built-in tuner, 9 factory presets and user presets (see §5)
 - Controls: `Input` (trim, ±12 dB), `Gain`, `Bass`, `Mid`, `Treble`, `Presence`, `Master`, `Output`
 - `CAB` on/off switch (off = for users with their own cab/IR)
 - Mono in, mono (dual-mono) out
@@ -48,7 +48,8 @@ Input → input trim + HPF
   - History 2026-11-10: 3 stages with −40..+20 dB linear: too light at 5. −34..+40 dB: too much, "only low-end rumble and crackle", "fat". Lows cut everywhere and 3 stages: "like a broken radio" / blown speaker (no low end after the distortion, sputter from an asymmetric first stage, strong sag).
   - High gain amplifies interface noise: use a separate noise gate plugin (no built-in gate, see below).
 - **Cab:** convolution with **our own synthetic IR** (`dsp/Cabinet.*`, since 2026-11-21): target curve of a closed-back 4x12 with a close mic plus seeded cone-break-up ripple (±2.5 dB, 0.6–6 kHz), minimum phase, ~43 ms. Zero-latency convolution (first 64 taps direct, the rest uniformly partitioned FFT). It replaced an 8-biquad EQ cab that sounded "like a radio". A recorded CC0 IR (Brutal Pack, see §9) is the next candidate.
-- **Built-in boost** in front of the preamp (part of the voicing): half the lows kept, the rest cut below 400 Hz, +6 dB hump at 600 Hz (Q 0.5), top cut at 6 kHz, +9 dB.
+- **BOOST pedal** (2026-11-22, switch `BOOST`): a tight metal-style drive in front of the amp, replacing the built-in boost while on (crossfaded; with BOOST off the sound is bit-identical to before). Lows cut before the clipper (250 Hz, 4th order), +6 dB at 1 kHz, 15 dB of drive into a hard symmetric clipper x/(1+x⁴)^¼, 6 kHz low-pass (4th order), −4 dB at 700 Hz, unity level (within 0.5 dB of BOOST off at High Gain). Runs at the oversampled rate on its own upsampled copy of the input. Picked by the user from renders on the guitar DI ("tight-drive-15", over 12/18 dB and a classic overdrive boost): a tighter, more focused high gain, 125 Hz ~5 dB lower into the cab. With the amp already saturated at High Gain it changes the character more than the note separation. Factory preset **Tight Metal** = High Gain + BOOST.
+- **Built-in boost** in front of the preamp (part of the voicing, bypassed while BOOST is on): half the lows kept, the rest cut below 400 Hz, +6 dB hump at 600 Hz (Q 0.5), top cut at 6 kHz, +9 dB.
 - **No noise gate** (decided 2026-11-21): like a real amp, gating is left to a separate plugin in the user's chain. A gate keyed by the input was tried in renders and briefly built in, then removed.
 - **Input level assumption:** 0 dBFS ≈ a hot humbucker's peak. The `Input` knob (±12 dB) adapts other interfaces/pickups.
 - **Switches** (`CAB`) crossfade over a few ms, no clicks.
@@ -57,12 +58,13 @@ Input → input trim + HPF
 
 **Sound reference** (user, 2026-11-22): a classic American all-tube bass head into an 8x10 cab: deep, round lows, thick low-mid growl around 400–500 Hz, a smooth top, a power section that compresses and saturates warmly with Master up. Our own design, not a copy (no brand names in code or shipped docs, §6).
 
-One channel, no clean/drive switch; the range comes from the knobs: clean at Gain 0, gritty "clank" around noon (treble up for the punk sound), a fully overdriven, mid-heavy roar at 10 with Master up. Controls: `Input`, **`Gain`** (drive of the built-in pedal, since 2026-11-22), `Bass`, `Mid`, `Treble`, **`Blend`** (in place of Presence, 2026-11-22), `Master`, `Output`. Same parameter list as Celestial One (`AmpParams`; Blend uses the `presence` slot and is named "Blend" in `src/bass/Brand.h`), so the wrapper is shared. Constants: `voicing` namespace in `src/dsp/src/BassProcessor.cpp`.
+One channel, no clean/drive switch; the range comes from the knobs: clean at Gain 0, gritty "clank" around noon (treble up for the punk sound), a fully overdriven, mid-heavy roar at 10 with Master up. Controls: `Input`, **`Gain`** (with `BOOST` on: drive of the built-in pedal; off: the amp's own gain; since 2026-11-22), `Bass`, `Mid`, `Treble`, **`Blend`** (in place of Presence, 2026-11-22), `Master`, `Output`. Same parameter list as Celestial One (`AmpParams`; Blend uses the `presence` slot and is named "Blend" in `src/bass/Brand.h`), so the wrapper is shared. Constants: `voicing` namespace in `src/dsp/src/BassProcessor.cpp`.
 
 ```
 Input → input trim
   → [8x oversampled]
-      → drive pedal (GAIN = its drive, 12..58 dB; fades in over the first quarter of the knob, 0 = bypassed):
+      → drive pedal, BOOST on (GAIN = its drive, 12..58 dB; fades in over the first quarter of the knob, 0 = bypassed;
+        BOOST off: bypassed, and GAIN sets the amp's gain pot instead of the fixed 1.5):
         Linkwitz-Riley split at 250 Hz; high half → +8 dB at 1 kHz, +4 dB shelf from 2.5 kHz →
         clipper x/(1+x⁴)^¼ → LPF 6 kHz (4th order) → −6 dB at 700 Hz → −3 dB;
         plus the dry lows below 150 Hz ×2.5 (the lows never go through the clipper)
@@ -73,7 +75,8 @@ Input → input trim
         to a clean low-passed copy of its input (10)
       → active EQ: bass shelf 60 Hz ±15 dB, mid peak 450 Hz (Q 0.7) ±12 dB, treble shelf 2.5 kHz ±12 dB
       → power amp: Master (−24..+10 dB), depth +4 dB at 60 Hz (Q 0.7), sag 0.5, soft clip (bias 0.12)
-      → clean make-up +6 dB while the pedal is bypassed
+      → make-up: +6 dB while the pedal is bypassed by GAIN; with BOOST off a GAIN-dependent make-up
+        (+13 dB at 0 … −0.3 dB at 10) keeps the amp mode near −18 dBFS RMS from noon up
       → output transformer HPF 25 Hz / LPF 10 kHz
   → [downsample]
   → cabinet: synthetic IR of a big closed-back 10" cab without a horn, 8x10-like (~85 ms), bypassable
@@ -95,7 +98,7 @@ Input → input trim
 - **Revoiced toward the reference** (2026-11-22, first pass): mid push 800 → 500 Hz, EQ centres moved (bass 80 → 60 Hz, mid 600 → 450 Hz, treble 2 → 2.5 kHz), more Master range and sag, fuller cab curve (+3..4 dB from 65 to 150 Hz, +2 dB at 250 Hz, a milder 1.8 kHz presence) and a +4 dB 60 Hz depth peak. On the test DI the clean sound through the cab now has about the DI's own low-end balance (63 Hz −13 dB rel. 1 kHz; before −19), 250 Hz +4 dB fuller. Possible later, if wanted: a mid-frequency selector and low/high "ultra" switches, as such heads have.
 - **First voicing** (2026-11-21/22) by measurement on a synthetic Karplus-Strong bass DI (`celestial-render --make-bass-di`, peaks −6 dBFS). On it: noon (Blend noon) reaches 30 % THD of a 110 Hz tone at about −15 dBFS (6 on the dial), 10 at −42 dBFS. Tone knobs (knob 10 minus 0): bass 14 dB at 40 Hz, mid 16 dB at 500 Hz, treble about 14 dB at 4 kHz. **To be tuned by ear on the user's real bass DI** (the synthetic guitar DI misled the guitar voicing before).
 - Tuner: the shared pitch detector covers bass (tested down to low B, 30.9 Hz).
-- Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (the picked pedal sound), Scooped Growl; loudness-matched on the user's DI (about −18 dBFS RMS).
+- Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (the picked pedal sound), Scooped Growl (BOOST on); Default, Clean Round, Warm Thump and Tube Growl (BOOST off: the amp drives); loudness-matched on the user's DI (about −18 dBFS RMS).
 
 ## 4. Code structure
 
@@ -117,13 +120,14 @@ Agreed with the user through a series of sketches (2026-11-10). Vector only: eve
   - Crest, right, on the same centre line: crescent moon (gold) with three small stars (gold, light blue, pink) on the panel colour, silver ring.
   - **Preset field** directly above the `MASTER OUTPUT` group, same width: `‹ name ›`. Arrows step through presets; clicking the name opens a menu. Shows the matching preset, or the last chosen one with `*` once edited.
 - **Control strip:** near-black, grouped in signal order. Each group has a thin outline and its own label band segment in the tolex highlight colour, with gaps between groups. Labels in capitals above each control; a knob's label shows its value while hovered or dragged.
-  - Groups: `INPUT GAIN` | `BASS MID TREBLE PRESENCE` | `MASTER OUTPUT` | `CAB TUNER LEVEL`.
+  - Groups: `INPUT GAIN` | `BASS MID TREBLE PRESENCE` | `MASTER OUTPUT` | `BOOST CAB TUNER`. Knobs 68 px apart (74 until 2026-11-22, tightened to fit a 4th switch slot), the three switches spread over the group; the control strip has no outline of its own (dropped 2026-11-22), each group keeps its outline; the tuner strip was narrowed to match.
   - Knobs: black with a knurled skirt and a light pointer; a printed tick scale (11 ticks, longer at the ends) around each knob.
   - Knob mouse: drag or wheel to turn; **double-click** opens a box in the knob's label band to type an exact value (e.g. `6.5`, `-3`); **right-click** resets to the default (noon / 0 dB). Right-click on switches does nothing. To make right-click reach the knobs, iPlug2's host context menu is disabled (`IGRAPHICS_NO_CONTEXT_MENU`).
-  - Switches (`CAB`, `TUNER`, tuner `MUTE`): toggle lever with an indicator lamp below (cab: silver, tuner: green, mute: red).
-  - `LEVEL`: output peak meter, a slot the size of a switch body with 10 LED segments (−42…−1 dBFS; green, amber from −12, red from −3), falling 24 dB/s, and a red clip lamp on the lamp row (any sample ≥ −0.1 dBFS, held 2 s; click clears it). Visible in both modes.
+  - Switches (`BOOST`, `CAB`, `TUNER`, tuner `MUTE`): **chrome bat-handle toggles** (2026-11-22, after the user's reference photo): a double round polished washer (the outer one finely knurled, the inner one with a small notch at 12 o'clock), a large hole with the lever's chrome ball base inside, and a wide bat lever that widens to its rounded end (bright polished chrome with dark reflection bands and specular streaks), up = on; an indicator lamp below (boost: orange, cab: silver, tuner: green, mute: red).
+  - `BOOST` (parameter `kParamBoost`, appended 2026-11-22; named HOT at first): Celestial Bass: on = the built-in pedal drives (GAIN = pedal drive, the sound before the switch existed), off = the amp itself drives (GAIN = amp gain), crossfaded. Celestial One (hybrid): on = a tight metal-style pedal at fixed, low settings in front of the amp, replacing the built-in boost; GAIN stays the amp's (see §3). Off by default in both plugins (2026-11-22); factory presets set it (`FactoryPreset::boost`, −1 = the default): rule (user, 2026-11-22): BOOST only where it is needed; if a sound can be had without it, it stays off. Celestial Bass: on for Punk Clank, Grind Drive, Full Roar, Scooped Growl; off for Default, Clean Round (same sound as with BOOST at Gain 0), Warm Thump (Gain 3.5: warmer and fuller than with the pedal) and Tube Growl. Celestial One: on only for Tight Metal.
+  - `LEVEL` (2026-11-22): output peak meter as a **horizontal row of small lamps** in a recessed strip above the switch group, level with the preset field: one even row of 14 lamps: 13 from −42 to −1 dBFS (green, amber from −12, red from −3), the last one the clip lamp (any sample ≥ −0.1 dBFS, held 2 s; click clears it). Falls 24 dB/s. Visible in both modes. (Before: a vertical LED column in the switch group.)
   - Value entry boxes (knob value, preset name): band-blue field with light text; selected text is dark so it stays readable on the light system selection highlight (macOS: `ui/TextEntryStyle.mm` styles the field editor, since iPlug2 has one colour for the whole box).
-- **Tuner mode** (`TUNER` on): the knob groups are replaced by the tuner; the `CAB TUNER LEVEL` group stays.
+- **Tuner mode** (`TUNER` on): the knob groups are replaced by the tuner; the `BOOST CAB TUNER` group and the level meter stay.
   - `NOTE`: round window with the note name in the logo font.
   - `PITCH`: coarse row of 15 lamps, ±50 cents, ♭ and ♯ at the ends, centre lamp green, ±2 neighbours amber, the rest red. Below it a fine row of 9 small lamps, ±10 cents, active only when close.
   - `MUTE`: switch, on by default; silences the output while tuning.

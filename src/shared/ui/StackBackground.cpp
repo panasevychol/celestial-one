@@ -182,6 +182,7 @@ void drawStars(IGraphics& g, const IRECT& logo)
                         ? IRECT()
                         : IRECT(kCrestX - kCrestR - 8.f, kCrestY - kCrestR - 8.f, kCrestX + kCrestR + 8.f, kCrestY + kCrestR + 8.f);
   const IRECT presets = kPresetField.GetPadded(6.f);
+  const IRECT meter = kMeterRect.GetPadded(6.f);
   const IRECT area(kHeadPanel.L + 6.f, kHeadPanel.T + 6.f, kHeadPanel.R - 6.f, kStrip.T - 4.f);
   // Sky around the logo.
   for (int i = 0; i < int(200 * brand::kStarDensity); ++i)
@@ -189,7 +190,7 @@ void drawStars(IGraphics& g, const IRECT& logo)
     const float x = area.L + rng.next() * area.W();
     const float y = area.T + rng.next() * area.H();
     const float size = rng.next();
-    if (logo.Contains(x, y) || crest.Contains(x, y) || presets.Contains(x, y))
+    if (logo.Contains(x, y) || crest.Contains(x, y) || presets.Contains(x, y) || meter.Contains(x, y))
       continue;
     drawStar(g, x, y, size, false);
   }
@@ -445,8 +446,9 @@ void StackBackground::Draw(IGraphics& g)
   }
   g.DrawLayer(mTextures);
 
+  // The control strip: a dark field, no outline of its own (dropped 2026-11-22, it broke up the
+  // composition); each group keeps its outline.
   g.FillRoundRect(color::kStrip, layout::kStrip, 4.f);
-  g.DrawRoundRect(color::kPanelFrame.WithOpacity(0.6f), layout::kStrip, 4.f, nullptr, 1.f);
   drawGroup(g, layout::kSwitchGroup);
   if (mIsTunerMode && mIsTunerMode())
     drawTunerStrip(g);

@@ -15,6 +15,9 @@ using Processor = celestial::AmpProcessor;
 constexpr const char* kPresenceParamName = "Presence";
 constexpr const char* kPresenceLabel = "PRESENCE";
 
+// BOOST switch default (kParamBoost).
+constexpr bool kBoostDefault = false;
+
 constexpr const char* kLogoText = "Celestial One";
 
 enum class Crest { Moon, Planet, None };

@@ -15,6 +15,10 @@ using Processor = celestial::BassProcessor;
 constexpr const char* kPresenceParamName = "Blend";
 constexpr const char* kPresenceLabel = "BLEND";
 
+// BOOST switch default (kParamBoost): off in both plugins (2026-11-22); the drive-pedal presets
+// switch it on.
+constexpr bool kBoostDefault = false;
+
 constexpr const char* kLogoText = "Celestial Bass";
 
 enum class Crest { Moon, Planet, None };

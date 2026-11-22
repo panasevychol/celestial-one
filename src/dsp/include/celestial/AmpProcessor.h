@@ -35,6 +35,11 @@ struct AmpParams
 
   float outputDb = 0.0f; // Output level, dB
   bool cabEnabled = true;
+  // BOOST switch. Celestial Bass: on = the built-in pedal drives (GAIN = pedal drive, amp nearly
+  // clean), off = the amp itself drives (GAIN = amp gain). Celestial One: on = a tight metal-style
+  // pedal at fixed low drive in front of the amp (replacing the built-in boost); GAIN stays the amp's.
+  // -1 = the processor's default (kBoostDefault: off in both), 0 = off, 1 = on.
+  int boost = -1;
 };
 
 class AmpProcessor
@@ -44,6 +49,7 @@ public:
   static constexpr float kMaxInputDb = 12.0f;
   static constexpr float kMinOutputDb = -60.0f;
   static constexpr float kMaxOutputDb = 12.0f;
+  static constexpr bool kBoostDefault = false;
 
   // Processing latency in samples at the host rate (from the oversampling filters).
   static constexpr int kLatencySamples = Oversampler::kLatency;
@@ -110,8 +116,19 @@ private:
     double process(double x);
   };
 
+  // BOOST pedal (2026-11-22): a tight metal-style drive at fixed, low settings in front of the amp.
+  // With BOOST on it replaces the built-in PreBoost; the amp's GAIN stays as it is.
+  struct Pedal
+  {
+    Biquad hp1, hp2, mid, lp1, lp2, scoop;
+    void prepare(double fs);
+    void reset();
+    double process(double x);
+  };
+
   void updateControls(); // once per chunk
-  void processChunk(const float* in, float* out, int n);
+  // `in`: input after the PreBoost (BOOST off); `raw`: input without it (BOOST on, into the pedal).
+  void processChunk(const float* in, const float* raw, float* out, int n);
 
   double mSampleRate = 48000.0;
   AmpParams mParams;
@@ -123,9 +140,12 @@ private:
   Biquad mToneBass, mToneMid, mToneTreble;
   PowerAmp mPowerAmp;
   PreBoost mBoost;
+  Pedal mPedal;
+  Oversampler mOversamplerRaw; // the pedal path's own upsampler
   Convolver mCabinet;
 
-  ControlSmoother mGain, mBass, mMid, mTreble, mPresence, mMaster;
+  ControlSmoother mGain, mBass, mMid, mTreble, mPresence, mMaster, mBoostSwitch;
+  float mBoostStart = 0.f, mBoostEnd = 0.f;
   float mGainLinStart = 0.f, mGainLinEnd = 0.f;
   float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
   int mPhase = 0; // position inside the current chunk
@@ -136,6 +156,8 @@ private:
 
   std::array<double, kChunk * kOs> mOsBuffer{};
   std::array<float, kChunk> mBaseBuffer{};
+  std::array<float, kChunk> mRawBuffer{};
+  std::array<double, kChunk * kOs> mOsRawBuffer{};
 };
 
 } // namespace celestial

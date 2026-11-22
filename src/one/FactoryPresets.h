@@ -15,6 +15,7 @@ inline constexpr FactoryPreset kFactoryPresets[] = {
   {"Crunch Rhythm",     0.0, 2.4, 5.0, 5.0, 5.3, 5.2, 4.6, 2.5},
   {"Classic Rock",      0.0, 3.9, 4.6, 5.6, 5.3, 5.2, 5.0, 0.0},
   {"High Gain",         0.0, 6.8, 5.4, 4.7, 5.3, 5.2, 5.0, 0.0},
+  {"Tight Metal",       0.0, 6.8, 5.5, 4.6, 5.5, 5.4, 5.0, -0.5, 1.0}, // High Gain + BOOST (the tight metal pedal)
   {"Singing Lead",      0.0, 7.4, 4.6, 6.7, 5.3, 5.0, 5.0, -1.0},
   {"Scooped Metal",     0.0, 8.0, 6.1, 2.5, 6.2, 5.9, 4.6, 3.0},
 };

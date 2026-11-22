@@ -67,6 +67,15 @@ constexpr double kBoostHumpHz = 600.0, kBoostHumpQ = 0.5, kBoostHumpDb = 6.0;
 constexpr double kBoostHighCutHz = 6000.0, kBoostDb = 9.0;
 
 
+// BOOST pedal (picked by the user from renders on the guitar DI, 2026-11-22, "tight-drive-15": a
+// metal-style pedal at low drive): lows cut steeply before the clipper (250 Hz, 4th order), +6 dB
+// at 1 kHz, 15 dB of drive into a hard symmetric clipper, 6 kHz low-pass, -4 dB at 700 Hz, unity
+// level. With BOOST on it replaces the built-in boost. Level is within 0.5 dB of BOOST off at
+// High Gain, so no make-up.
+constexpr double kPedHpHz = 250.0, kPedMidHz = 1000.0, kPedMidQ = 0.7, kPedMidDb = 6.0;
+constexpr double kPedDriveDb = 15.0, kPedLpHz = 6000.0;
+constexpr double kPedScoopHz = 700.0, kPedScoopQ = 0.8, kPedScoopDb = -4.0;
+
 // Overall
 constexpr double kOutputTrim = 0.25; // brings the default setting to a sensible level
 
@@ -213,6 +222,34 @@ double AmpProcessor::PreBoost::process(double x)
   return gain * highCut.lowpass(hump.process(tight));
 }
 
+// ---- BOOST pedal ---------------------------------------------------------------------------
+
+void AmpProcessor::Pedal::prepare(double fs)
+{
+  using namespace voicing;
+  for (Biquad* b : {&hp1, &hp2})
+    b->design(Biquad::Type::HighPass, kPedHpHz, 0.70710678, 0.0, fs);
+  mid.design(Biquad::Type::Peak, kPedMidHz, kPedMidQ, kPedMidDb, fs);
+  for (Biquad* b : {&lp1, &lp2})
+    b->design(Biquad::Type::LowPass, kPedLpHz, 0.70710678, 0.0, fs);
+  scoop.design(Biquad::Type::Peak, kPedScoopHz, kPedScoopQ, kPedScoopDb, fs);
+}
+
+void AmpProcessor::Pedal::reset()
+{
+  for (Biquad* b : {&hp1, &hp2, &mid, &lp1, &lp2, &scoop})
+    b->reset();
+}
+
+double AmpProcessor::Pedal::process(double x)
+{
+  static const double kDrive = dbToLin(voicing::kPedDriveDb);
+  double v = mid.process(hp2.process(hp1.process(x))) * kDrive;
+  const double v2 = v * v;
+  v = v / std::sqrt(std::sqrt(1.0 + v2 * v2)); // x / (1 + x^4)^(1/4): hard-ish symmetric clip
+  return scoop.process(lp2.process(lp1.process(v)));
+}
+
 // ---- AmpProcessor --------------------------------------------------------------------------
 
 void AmpProcessor::prepare(double sampleRate)
@@ -224,10 +261,11 @@ void AmpProcessor::prepare(double sampleRate)
   mToneStack.prepare(osRate);
   mPowerAmp.prepare(osRate);
   mBoost.prepare(sampleRate);
+  mPedal.prepare(osRate);
   mCabinet.prepare(designCabinetIr(sampleRate));
 
   const double chunkRate = sampleRate / kChunk;
-  for (ControlSmoother* s : {&mGain, &mBass, &mMid, &mTreble, &mPresence, &mMaster})
+  for (ControlSmoother* s : {&mGain, &mBass, &mMid, &mTreble, &mPresence, &mMaster, &mBoostSwitch})
     s->prepare(chunkRate, voicing::kControlSmoothMs);
 
   mInputGain.prepare(sampleRate);
@@ -248,6 +286,8 @@ void AmpProcessor::reset()
   mPowerAmp.reset();
   mCabinet.reset();
   mBoost.reset();
+  mPedal.reset();
+  mOversamplerRaw.reset();
 
   // Jump straight to the current settings: no fade-in from stale values.
   mGain.value = clamp01(mParams.gain);
@@ -256,6 +296,8 @@ void AmpProcessor::reset()
   mTreble.value = clamp01(mParams.treble);
   mPresence.value = clamp01(mParams.presence);
   mMaster.value = clamp01(mParams.master);
+  mBoostSwitch.value = (mParams.boost < 0 ? kBoostDefault : mParams.boost != 0) ? 1.f : 0.f;
+  mBoostEnd = mBoostSwitch.value;
   mGainLinEnd = float(gainKnobToLin(mGain.value));
   mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, voicing::kMasterCentre)));
   mPhase = 0;
@@ -283,6 +325,8 @@ void AmpProcessor::updateControls()
   mTreble.step(clamp01(mParams.treble));
   mPresence.step(clamp01(mParams.presence));
   mMaster.step(clamp01(mParams.master));
+  mBoostStart = mBoostEnd;
+  mBoostEnd = mBoostSwitch.step((mParams.boost < 0 ? kBoostDefault : mParams.boost != 0) ? 1.f : 0.f);
 
   // Gain and master are ramped per sample across the chunk; filters are updated per chunk.
   mGainLinStart = mGainLinEnd;
@@ -304,10 +348,12 @@ void AmpProcessor::updateControls()
   mPowerAmp.presence.design(Biquad::Type::HighShelf, kPresenceHz, 0.7, presenceDb, fsOs);
 }
 
-void AmpProcessor::processChunk(const float* in, float* out, int n)
+void AmpProcessor::processChunk(const float* in, const float* raw, float* out, int n)
 {
   double* os = mOsBuffer.data();
+  double* osRaw = mOsRawBuffer.data();
   mOversampler.upsample(in, os, n);
+  mOversamplerRaw.upsample(raw, osRaw, n);
 
   const int first = mPhase * kOs;
   constexpr double kSpan = kChunk * kOs;
@@ -317,7 +363,10 @@ void AmpProcessor::processChunk(const float* in, float* out, int n)
     const double gain = mGainLinStart + (mGainLinEnd - mGainLinStart) * frac;
     const double master = mMasterLinStart + (mMasterLinEnd - mMasterLinStart) * frac;
 
-    double x = mPreamp.process(os[i], gain);
+    // BOOST: crossfade from the built-in boost to the pedal (exactly the old path when off).
+    const double b = mBoostStart + (mBoostEnd - mBoostStart) * frac;
+    const double pedal = mPedal.process(osRaw[i]);
+    double x = mPreamp.process(os[i] * (1.0 - b) + pedal * b, gain);
     x = voicing::kToneStackMakeup * mToneStack.process(x);
     x = mToneTreble.process(mToneMid.process(mToneBass.process(x)));
     os[i] = mPowerAmp.process(x, master);
@@ -347,9 +396,11 @@ void AmpProcessor::process(const float* in, float* out, int numSamples)
     // Copy through a local buffer (so `in` and `out` may alias), applying the input trim.
     for (int i = 0; i < n; ++i)
     {
-      mBaseBuffer[size_t(i)] = static_cast<float>(mBoost.process(in[done + i] * mInputGain.next()));
+      const double x = in[done + i] * mInputGain.next();
+      mRawBuffer[size_t(i)] = static_cast<float>(x);
+      mBaseBuffer[size_t(i)] = static_cast<float>(mBoost.process(x));
     }
-    processChunk(mBaseBuffer.data(), out + done, n);
+    processChunk(mBaseBuffer.data(), mRawBuffer.data(), out + done, n);
 
     mPhase = (mPhase + n) % kChunk;
     done += n;

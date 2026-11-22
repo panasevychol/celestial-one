@@ -7,7 +7,7 @@
 // Options (knobs use the UI scale 0..10):
 //   --amp guitar|bass   (default guitar: Celestial One; bass: Celestial Bass)
 //   --gain N  --bass N  --mid N  --treble N  --presence N (bass: --blend N)  --master N
-//   --input <dB>   --output <dB>   --cab on|off
+//   --input <dB>   --output <dB>   --cab on|off   --boost on|off (default: guitar off, bass on)
 //
 // Uses the first channel of the input (a DI) and writes a mono float WAV.
 
@@ -156,7 +156,7 @@ int main(int argc, char** argv)
   {
     std::fprintf(stderr,
                  "usage: %s in.wav out.wav [--amp guitar|bass] [--gain N --bass N --mid N --treble N --presence N"
-                 " --master N (0..10)] [--input dB] [--output dB] [--cab on|off]\n"
+                 " --master N (0..10)] [--input dB] [--output dB] [--cab on|off] [--boost on|off]\n"
                  "       %s --make-di out.wav | --make-bass-di out.wav\n",
                  argv[0], argv[0]);
     return 2;
@@ -188,6 +188,7 @@ int main(int argc, char** argv)
     else if (opt == "--input") params.inputDb = std::strtof(v, nullptr);
     else if (opt == "--output") params.outputDb = std::strtof(v, nullptr);
     else if (opt == "--cab") params.cabEnabled = std::strcmp(v, "off") != 0;
+    else if (opt == "--boost") params.boost = std::strcmp(v, "off") != 0 ? 1 : 0;
     else
     {
       std::fprintf(stderr, "unknown option %s\n", opt.c_str());

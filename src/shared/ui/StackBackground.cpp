@@ -4,6 +4,7 @@
 
 #include "IGraphics.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -15,7 +16,7 @@ namespace celestial::ui {
 namespace {
 
 constexpr float kDegToRad = 3.14159265f / 180.f;
-constexpr const char* kLogoText = "Celestial One";
+constexpr const char* kLogoText = brand::kLogoText;
 
 // Small deterministic RNG so the textures look the same on every open and every machine.
 struct Lcg
@@ -26,13 +27,40 @@ struct Lcg
 
 void drawLabel(IGraphics& g, float cx, const char* text, float halfWidth = 40.f)
 {
-  const IText t(11.f, color::kLabel, font::kLabel, EAlign::Center, EVAlign::Middle);
+  const IText t(11.f, color::kBandText, font::kLabel, EAlign::Center, EVAlign::Middle);
   g.DrawText(t, text, IRECT(cx - halfWidth, layout::kBandTop, cx + halfWidth, layout::kBandBottom));
+}
+
+// Label band: flat colour, or brushed metal (vertical gradient, fine horizontal grain, a bright
+// top edge and a dark bottom edge).
+void drawBand(IGraphics& g, const IRECT& r)
+{
+  if constexpr (!brand::kBandMetallic)
+  {
+    g.FillRect(color::kBand, r);
+    return;
+  }
+  const IColor& c = color::kBand;
+  auto shade = [&](float k) {
+    auto ch = [k](int v) { return int(std::clamp(float(v) * k, 0.f, 255.f)); };
+    return IColor(255, ch(c.R), ch(c.G), ch(c.B));
+  };
+  g.PathRect(r);
+  g.PathFill(IPattern::CreateLinearGradient(r.L, r.T, r.L, r.B,
+                                            {{shade(1.12f), 0.f}, {shade(1.0f), 0.45f}, {shade(0.86f), 0.55f}, {shade(0.97f), 1.f}}));
+  Lcg rng{uint32_t(r.L * 7.f + 3.f)};
+  for (float y = r.T + 1.f; y < r.B - 1.f; y += 1.f)
+  {
+    const float a = 0.04f + 0.07f * rng.next();
+    g.DrawLine((rng.next() < 0.5f ? COLOR_WHITE : COLOR_BLACK).WithOpacity(a), r.L, y + 0.5f, r.R, y + 0.5f);
+  }
+  g.DrawLine(COLOR_WHITE.WithOpacity(0.6f), r.L, r.T + 0.5f, r.R, r.T + 0.5f);
+  g.DrawLine(COLOR_BLACK.WithOpacity(0.45f), r.L, r.B - 0.5f, r.R, r.B - 0.5f);
 }
 
 void drawGroup(IGraphics& g, const layout::Group& grp)
 {
-  g.FillRect(color::kBand, layout::bandRect(grp));
+  drawBand(g, layout::bandRect(grp));
   g.DrawRoundRect(color::kGroupLine, layout::groupRect(grp), 3.f, nullptr, 1.f);
 }
 
@@ -150,11 +178,13 @@ void drawStars(IGraphics& g, const IRECT& logo)
 {
   using namespace layout;
   Lcg rng{11u};
-  const IRECT crest(kCrestX - kCrestR - 8.f, kCrestY - kCrestR - 8.f, kCrestX + kCrestR + 8.f, kCrestY + kCrestR + 8.f);
+  const IRECT crest = brand::kCrest == brand::Crest::None
+                        ? IRECT()
+                        : IRECT(kCrestX - kCrestR - 8.f, kCrestY - kCrestR - 8.f, kCrestX + kCrestR + 8.f, kCrestY + kCrestR + 8.f);
   const IRECT presets = kPresetField.GetPadded(6.f);
   const IRECT area(kHeadPanel.L + 6.f, kHeadPanel.T + 6.f, kHeadPanel.R - 6.f, kStrip.T - 4.f);
   // Sky around the logo.
-  for (int i = 0; i < 200; ++i)
+  for (int i = 0; i < int(200 * brand::kStarDensity); ++i)
   {
     const float x = area.L + rng.next() * area.W();
     const float y = area.T + rng.next() * area.H();
@@ -164,7 +194,7 @@ void drawStars(IGraphics& g, const IRECT& logo)
     drawStar(g, x, y, size, false);
   }
   // Fainter, smaller stars behind the lettering.
-  for (int i = 0; i < 90; ++i)
+  for (int i = 0; i < int(90 * brand::kStarDensity); ++i)
     drawStar(g, logo.L + rng.next() * logo.W(), logo.T + rng.next() * logo.H(), rng.next(), true);
 }
 
@@ -173,7 +203,7 @@ IText logoText(IGraphics& g, IRECT& bounds)
 {
   using namespace layout;
   IText text(kLogoMaxSize, color::kIvory, font::kLogo, EAlign::Near, EVAlign::Middle);
-  for (float size = kLogoMaxSize; size >= 30.f; size -= 1.f)
+  for (float size = kLogoMaxSize; size >= kLogoMaxSize * 0.5f; size -= 1.f)
   {
     text.mSize = size;
     IRECT measured;
@@ -189,9 +219,58 @@ IText logoText(IGraphics& g, IRECT& bounds)
   return text;
 }
 
+// Ringed planet (Celestial Bass): the ring is drawn in two halves, the far one behind the disc.
+void drawPlanet(IGraphics& g, float cx, float cy, float s = 1.f)
+{
+  const float kDiscR = 11.f * s, kRingA = 23.f * s, kRingB = 6.5f * s;
+  constexpr float kTilt = -0.38f; // radians, right side up
+  IStrokeOptions round;
+  round.mCapOption = ELineCap::Round;
+  auto ringHalf = [&](bool front) {
+    constexpr int kSteps = 24;
+    for (int i = 0; i <= kSteps; ++i)
+    {
+      const float t = (front ? 0.f : 3.14159265f) + 3.14159265f * float(i) / kSteps;
+      const float x = kRingA * std::cos(t), y = kRingB * std::sin(t);
+      const float px = cx + x * std::cos(kTilt) - y * std::sin(kTilt);
+      const float py = cy + x * std::sin(kTilt) + y * std::cos(kTilt);
+      if (i == 0)
+        g.PathMoveTo(px, py);
+      else
+        g.PathLineTo(px, py);
+    }
+    g.PathStroke(color::kSilver, 2.2f * s, round);
+  };
+  ringHalf(false);
+  g.FillCircle(color::kMoon, cx, cy, kDiscR);
+  // Night side: a panel-coloured disc offset to the lower left, clipped by the planet's outline.
+  g.FillCircle(color::kPanel.WithOpacity(0.35f), cx - 3.f * s, cy + 3.f * s, kDiscR - 2.f * s);
+  g.FillCircle(color::kMoon, cx + 2.f * s, cy - 2.f * s, kDiscR - 4.f * s);
+  ringHalf(true);
+  g.FillCircle(color::kStarBlue, cx + 17.f * s, cy - 15.f * s, 1.3f * s);
+  g.FillCircle(color::kStarPink, cx - 16.f * s, cy - 14.f * s, 1.2f * s);
+  g.FillCircle(color::kStarBlue, cx + 12.f * s, cy + 17.f * s, 1.f * s);
+}
+
+// Round emblem: silver-rimmed dark disc with the planet; `s` scales it from the crest size.
+void drawPlanetEmblem(IGraphics& g, float cx, float cy, float r, float s)
+{
+  g.FillCircle(color::kPanel, cx, cy, r);
+  g.DrawCircle(color::kSilver, cx, cy, r, nullptr, 1.5f);
+  g.DrawCircle(color::kSilver.WithOpacity(0.45f), cx, cy, r - 5.f * s, nullptr, 1.f);
+  drawPlanet(g, cx, cy, s);
+}
+
 void drawCrest(IGraphics& g)
 {
   const float cx = layout::kCrestX, cy = layout::kCrestY, r = layout::kCrestR;
+  if constexpr (brand::kCrest == brand::Crest::None)
+    return;
+  if constexpr (brand::kCrest == brand::Crest::Planet)
+  {
+    drawPlanetEmblem(g, cx, cy, r, 1.f);
+    return;
+  }
   g.FillCircle(color::kPanel, cx, cy, r);
   g.DrawCircle(color::kSilver, cx, cy, r, nullptr, 1.5f);
   g.DrawCircle(color::kSilver.WithOpacity(0.45f), cx, cy, r - 5.f, nullptr, 1.f);
@@ -204,8 +283,37 @@ void drawCrest(IGraphics& g)
   g.FillCircle(color::kStarBlue, cx + 15.f, cy + 12.f, 1.f);
 }
 
+// Black cloth with fine silver threads: a 3 px checker of thread crossings, every other one
+// brighter (thread on top), with a little random variation so it reads as fabric.
+void drawPinstripeGrille(IGraphics& g)
+{
+  const IRECT& gr = layout::kGrill;
+  g.FillRect(color::kGrillBaseDark, gr);
+  Lcg rng{777u};
+  constexpr float kCell = 3.f;
+  int row = 0;
+  for (float y = gr.T; y < gr.B; y += kCell, ++row)
+  {
+    int col = 0;
+    for (float x = gr.L; x < gr.R; x += kCell, ++col)
+    {
+      const bool over = ((row + col) & 1) == 0;
+      const float a = (over ? 0.55f : 0.22f) + 0.15f * rng.next();
+      const IRECT t = IRECT(x + 0.9f, y + 0.4f, x + 2.1f, y + 2.6f).Intersect(gr);
+      if (!t.Empty())
+        g.FillRect(color::kGrillThread.WithOpacity(a), t);
+    }
+  }
+  g.FillRect(COLOR_BLACK.WithOpacity(0.3f), IRECT(gr.L, gr.T, gr.R, gr.T + 12.f));
+}
+
 void drawGrille(IGraphics& g)
 {
+  if constexpr (brand::kGrille == brand::Grille::Pinstripe)
+  {
+    drawPinstripeGrille(g);
+    return;
+  }
   const IRECT& gr = layout::kGrill;
   g.FillRect(color::kGrillBase, gr);
   // Basket weave: 16 px tiles, alternating pairs of horizontal and vertical strands.
@@ -228,6 +336,16 @@ void drawGrille(IGraphics& g)
 
 void drawBadge(IGraphics& g)
 {
+  if constexpr (brand::kBadge == brand::Badge::Crest)
+  {
+    using namespace layout;
+    // Round planet emblem near the top-left corner of the grille, with a soft shadow.
+    for (int i = 3; i >= 1; --i)
+      g.FillCircle(COLOR_BLACK.WithOpacity(0.12f + 0.08f * (3 - i)), kRoundBadgeX + 1.f, kRoundBadgeY + 1.5f * i,
+                   kRoundBadgeR + i);
+    drawPlanetEmblem(g, kRoundBadgeX, kRoundBadgeY, kRoundBadgeR, kRoundBadgeR / kCrestR);
+    return;
+  }
   const IRECT& b = layout::kBadge;
   // Soft shadow: stacked, slightly offset plates with falling opacity.
   g.FillRoundRect(COLOR_BLACK.WithOpacity(0.18f), IRECT(b.L + 1.f, b.T + 4.f, b.R + 5.f, b.B + 8.f), 6.f);

@@ -6,6 +6,8 @@
 
 A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, shipped as a VST3 plugin.
 
+**Second plugin: Celestial Bass** (started 2026-11-21, user's decision): a bass amp in the same repository and the same zip, built from the same wrapper and UI code (§3b, §5b). Same controls, its own DSP, cab IR, colours and IDs.
+
 **Philosophy:** free to use, free to build. Minimal scope. **Ship something playable fast, then improve it.**
 
 **Sound target:** natural, dense high-gain with a mid-forward British character. Gain builds across cascaded stages, the tone stack sits *after* the preamp, the power section has a bit of sag. Inspired by classic tube heads, but **not a copy of any specific amp**: our own design, values, control layout and name.
@@ -51,17 +53,62 @@ Input → input trim + HPF
 - **Input level assumption:** 0 dBFS ≈ a hot humbucker's peak. The `Input` knob (±12 dB) adapts other interfaces/pickups.
 - **Switches** (`CAB`) crossfade over a few ms, no clicks.
 
+## 3b. Celestial Bass DSP
+
+**Sound reference** (user, 2026-11-22): a classic American all-tube bass head into an 8x10 cab: deep, round lows, thick low-mid growl around 400–500 Hz, a smooth top, a power section that compresses and saturates warmly with Master up. Our own design, not a copy (no brand names in code or shipped docs, §6).
+
+One channel, no clean/drive switch; the range comes from the knobs: clean at Gain 0, gritty "clank" around noon (treble up for the punk sound), a fully overdriven, mid-heavy roar at 10 with Master up. Controls: `Input`, **`Gain`** (drive of the built-in pedal, since 2026-11-22), `Bass`, `Mid`, `Treble`, **`Blend`** (in place of Presence, 2026-11-22), `Master`, `Output`. Same parameter list as Celestial One (`AmpParams`; Blend uses the `presence` slot and is named "Blend" in `src/bass/Brand.h`), so the wrapper is shared. Constants: `voicing` namespace in `src/dsp/src/BassProcessor.cpp`.
+
+```
+Input → input trim
+  → [8x oversampled]
+      → drive pedal (GAIN = its drive, 12..58 dB; fades in over the first quarter of the knob, 0 = bypassed):
+        Linkwitz-Riley split at 250 Hz; high half → +8 dB at 1 kHz, +4 dB shelf from 2.5 kHz →
+        clipper x/(1+x⁴)^¼ → LPF 6 kHz (4th order) → −6 dB at 700 Hz → −3 dB;
+        plus the dry lows below 150 Hz ×2.5 (the lows never go through the clipper)
+      → nearly clean amp: HPF 25 Hz → 3 triode-like stages at a fixed low gain (pot at 1.5)
+        with stage-2 coupling 180 Hz, +9 dB bright shelf at 1.5 kHz, +3 dB at 800 Hz, then a +8 dB
+        "clank" peak at 2.3 kHz
+      → Blend: Linkwitz-Riley crossover at 150 Hz; below it a crossfade from the amp's own lows (0)
+        to a clean low-passed copy of its input (10)
+      → active EQ: bass shelf 60 Hz ±15 dB, mid peak 450 Hz (Q 0.7) ±12 dB, treble shelf 2.5 kHz ±12 dB
+      → power amp: Master (−24..+10 dB), depth +4 dB at 60 Hz (Q 0.7), sag 0.5, soft clip (bias 0.12)
+      → clean make-up +6 dB while the pedal is bypassed
+      → output transformer HPF 25 Hz / LPF 10 kHz
+  → [downsample]
+  → cabinet: synthetic IR of a big closed-back 10" cab without a horn, 8x10-like (~85 ms), bypassable
+  → Output level
+```
+
+- **Drive pedal into a clean amp** (2026-11-22, the user's live rig: a clean bass amp with a bass overdrive or a metal pedal at low gain in front, "the growl without losing the notes"). The first designs drove the amp itself; at high gain (Full Roar) the notes were "chewed": the level hardly changed between notes (1.2 dB p90-p10 of 50 ms levels, vs 8–9 dB in the DI) and only 19 of the DI's 60 note onsets were detectable. Lowering the amp gain kept the notes but lost the drive ("almost clean"); a transient shaper and a parallel clean path did not convince either. Renders of a pedal stage in front of the nearly clean amp, at rising drive, were compared; the user picked "drive-metal-54" (a metal-pedal style voicing at 54 dB of drive), which is Full Roar now (Gain 9.1). The pedal's dry/wet fade works per band of the 250 Hz split: a plain crossfade notched 250 Hz by 12 dB. Not yet played live (pending).
+
+- **Why Blend:** distorting a bass fundamental makes the lows woolly and intermodulated; heavy modern bass keeps a clean, solid low end under the grind, while a raw rock sound distorts everything. Blend 0 = raw, noon = half and half, 10 = clean lows. It also raises the stage-2 coupling (180 → 280 Hz) so less low end goes into the distortion. The clean copy has the preamp's small-signal gain capped at ×3, so at clean settings Blend barely changes the level.
+- **Phase:** both low bands go through the same LR4 low-pass, so the crossfade is phase-coherent. The first two designs (rising high-passes on the distorted path plus a separate clean low-pass, with Gain or Blend setting the amount) cancelled the fundamental: a saturated stage rebuilds it from the harmonics, phase-shifted by the high-passes, and the clean copy came out nearly opposite (41 Hz up to 30 dB below its 3rd harmonic in mid positions). Now the 41 Hz fundamental stays within ±2.5 dB over the whole Blend range at high gain; a test checks it.
+- **Tuned on the user's real bass DI** (2026-11-22, after "boomy, no clank" on the first build). The DI is very dark: 63–250 Hz about +20 dB above 1 kHz, 2 kHz −14, 4 kHz −36 (the synthetic DI had 63 Hz −12). All that low end went into the distortion, which saturated on it and crushed the weak top, so Treble hardly showed; and a heavily saturated stage sets its own spectral tilt, so brightness fed into it does little. Changes, picked by the user from renders ("7" and "10", which differ only in Blend 6/8; 2 and 3 had the wanted bite but "cut the ear" with no low end):
+  - stage-2 coupling 25 → 180 Hz (Blend raises it to 280 Hz instead of 100), crossover 120 → 150 Hz;
+  - bright shelf into the stages 1.2 kHz +2 → 1.5 kHz +9 dB, mid push 500 → 800 Hz +3 dB;
+  - a **"clank" peak after the distortion**: +8 dB at 2.3 kHz, Q 1.1 (3 kHz was too harsh);
+  - cab: less 150–250 Hz, softer top (3.6 kHz −3, 4.5 kHz −9);
+  - output trim so Default plays at about −18 dBFS RMS on the user's DI; presets re-levelled on it. Grind Drive: Blend 7.
+  - Result on the DI at Grind Drive (dB rel. 1 kHz): 125 Hz +13 → +7, 250 Hz +10 → +5, 2 kHz −12 → −6.5, 4 kHz −30 → −22.5. Clean (Gain 0) is about 14 dB quieter than noon; Clean Round needs Output +12.
+  - Measurement note: steep spectra need steep octave filters (8th order), or 2 kHz energy leaks into the 4 kHz reading.
+- **Revoiced toward the reference** (2026-11-22, first pass): mid push 800 → 500 Hz, EQ centres moved (bass 80 → 60 Hz, mid 600 → 450 Hz, treble 2 → 2.5 kHz), more Master range and sag, fuller cab curve (+3..4 dB from 65 to 150 Hz, +2 dB at 250 Hz, a milder 1.8 kHz presence) and a +4 dB 60 Hz depth peak. On the test DI the clean sound through the cab now has about the DI's own low-end balance (63 Hz −13 dB rel. 1 kHz; before −19), 250 Hz +4 dB fuller. Possible later, if wanted: a mid-frequency selector and low/high "ultra" switches, as such heads have.
+- **First voicing** (2026-11-21/22) by measurement on a synthetic Karplus-Strong bass DI (`celestial-render --make-bass-di`, peaks −6 dBFS). On it: noon (Blend noon) reaches 30 % THD of a 110 Hz tone at about −15 dBFS (6 on the dial), 10 at −42 dBFS. Tone knobs (knob 10 minus 0): bass 14 dB at 40 Hz, mid 16 dB at 500 Hz, treble about 14 dB at 4 kHz. **To be tuned by ear on the user's real bass DI** (the synthetic guitar DI misled the guitar voicing before).
+- Tuner: the shared pitch detector covers bass (tested down to low B, 30.9 Hz).
+- Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (the picked pedal sound), Scooped Growl; loudness-matched on the user's DI (about −18 dBFS RMS).
+
 ## 4. Code structure
 
-- `src/dsp/` — the amp DSP as a plain C++ library with **no framework dependency**. Takes a buffer and parameters, returns a buffer.
-- `src/plugin/` — thin iPlug2 wrapper: parameters, UI, calls into `dsp/`.
+- `src/dsp/` — the amp DSP as a plain C++ library with **no framework dependency**. Takes a buffer and parameters, returns a buffer. `AmpProcessor` (guitar), `BassProcessor` (bass).
+- `src/shared/` — the iPlug2 wrapper and UI shared by both plugins (`AmpPlugin`, controls, background, user presets, fonts). Compiled once per plugin.
+- `src/one/` (Celestial One), `src/bass/` (Celestial Bass) — per plugin: `config.h` (identity), `Brand.h` (DSP class, tolex colours, logo text, crest), `FactoryPresets.h`, `resources/` (plists, `main.rc`).
 - `src/tools/render` — small CLI: WAV in → amp → WAV out. Used for tests and for listening without a DAW.
 
 Keeping DSP separate makes testing easy and lets us swap the framework or the models later.
 
 ## 5. UI design (v0.1)
 
-Agreed with the user through a series of sketches (2026-11-10). Vector only: everything is drawn in code with iPlug2's IGraphics, no bitmaps. Geometry and colours live in `src/plugin/ui/Theme.h`.
+Agreed with the user through a series of sketches (2026-11-10). Vector only: everything is drawn in code with iPlug2's IGraphics, no bitmaps. Geometry and colours live in `src/shared/ui/Theme.h` (tolex colours per plugin in `Brand.h`).
 
 - **Layout:** the window is the amp stack itself, edge to edge: head on top, cabinet below, **equal heights**. Base size 820×496, scalable (corner resizer). No handle, no feet, no canvas around the stack.
 - **Tolex:** "Royal blue" (`#2a4a8c`, highlights `#3a5ca3`, shadows `#1f3a70`). Tried 2026-11-10: "Cobalt night" `#1f3160` (too dark) and "Sapphire" `#2d57a0` (too light on a bright screen) with a fine pebbled texture. Head and cab each have a **flat tolex frame (12 px) and a bevel (14 px)** sloping in to the panel / grille, lit from above (top face in shadow, bottom face catching light, corner seams).
@@ -82,7 +129,21 @@ Agreed with the user through a series of sketches (2026-11-10). Vector only: eve
   - `MUTE`: switch, on by default; silences the output while tuning.
 - **Cabinet:** basket-weave grille cloth (dark base, muted grey strands) with a shadow under the top bevel; raised badge "Celestial One" in the centre with a soft drop shadow.
 
-**Presets:** 8 factory presets with two-word names plus `Default` (every knob at noon = parameter defaults), in `src/plugin/FactoryPresets.h`, loudness-matched; also listed in the DAW's own preset menu. **User presets:** `Save` (overwrite the current saved preset) and `Save as…` (name typed in the field) write text files to `~/Library/Application Support/CelestialOne/Presets` (macOS) or `%LOCALAPPDATA%\CelestialOne\Presets` (Windows), keyed by parameter name. The menu is our own drop-down (`PresetMenu`): same width as the field, `FACTORY` / `SAVED` headers not clickable. Not built yet: rename/delete (do it in the file manager for now). Known limitation: choosing a factory preset from the **DAW's own** preset menu also resets the tuner switches (Tuner off, Mute on); the plugin's own preset field never touches them.
+**Presets:** 8 factory presets with two-word names plus `Default` (every knob at noon = parameter defaults), in `src/one/FactoryPresets.h`, loudness-matched; also listed in the DAW's own preset menu. **User presets:** `Save` (overwrite the current saved preset) and `Save as…` (name typed in the field) write text files to `~/Library/Application Support/CelestialOne/Presets` (macOS) or `%LOCALAPPDATA%\CelestialOne\Presets` (Windows), keyed by parameter name (Celestial Bass: `CelestialBass` instead of `CelestialOne`). The menu is our own drop-down (`PresetMenu`): same width as the field, `FACTORY` / `SAVED` headers not clickable. Not built yet: rename/delete (do it in the file manager for now). Known limitation: choosing a factory preset from the **DAW's own** preset menu also resets the tuner switches (Tuner off, Mute on); the plugin's own preset field never touches them.
+
+### 5b. Celestial Bass UI
+
+The same layout and controls as Celestial One (head with logo, crest and preset field; control strip; cabinet below; tuner, `LEVEL`, `CAB`), with its own look:
+- **Tolex "Oxblood"** (`#6b1e28`, highlights `#82303a`, shadows `#4f141d`); label bands use the highlight colour.
+- Logo: "Celestial Bass". Crest: a gold **ringed planet** instead of the crescent.
+- Colours chosen by Claude as a first proposal (2026-11-21); the user may change them.
+- Revised with the user on 2026-11-21:
+  - **Label bands: brushed silver metal** (vertical gradient, fine grain, bright top / dark bottom edge) with **black text**.
+  - **Grille:** black cloth with fine silver threads (3 px checker of thread crossings) instead of the basket weave.
+  - **Cab badge:** the round planet emblem (same as the crest, smaller), near the top-left corner of the grille, instead of the name plate.
+  - **Knobs** (after the user's reference photo, revised 2026-11-22): a round black base with a thick raised, square-ended **grip bar** across its whole diameter that turns with the value, a white line along the bar's pointer half; shadows and the sides showing below give height; no knurling.
+- **Proportions experiment (2026-11-22):** shorter head and taller cabinet. The sky above the controls is only about as tall as the preset field (`kHeadShift = -56` px moves everything in the head below the panel top up), the logo is smaller (max 26 px), the head crest is gone and only 30% of the stars are drawn (`kStarDensity`; the short sky looked crowded); the planet stays on the cabinet badge.
+- All of it is switched by constants in `src/bass/Brand.h` (`kBandMetallic`, `kGrille`, `kBadge`, `kKnobStyle`, `kCrest`, `kHeadShift`, `kLogoMaxSize`); Celestial One keeps its look.
 
 ## 6. Tech stack and licensing
 
@@ -114,7 +175,7 @@ Agreed with the user through a series of sketches (2026-11-10). Vector only: eve
 - No allocations, locks, I/O or logging on the audio thread
 - All parameters smoothed
 - Denormals flushed (FTZ/DAZ)
-- Project name and plugin IDs live in `src/CMakeLists.txt`, `src/plugin/config.h` and the plists in `src/plugin/resources/` (iPlug2 requires all three); keep them in sync when renaming
+- Plugin names and IDs live in `src/<one|bass>/config.h` and the plists in `src/<one|bass>/resources/` (iPlug2 requires both), and the target name in `src/<one|bass>/CMakeLists.txt`; keep them in sync when renaming
 - **Plugin ID:** after the first public release the VST3 UID and manufacturer code must never change. Finalize the name before `v0.1.0`
 
 ## 9. Roadmap
@@ -124,7 +185,7 @@ Agreed with the user through a series of sketches (2026-11-10). Vector only: eve
 2. ✅ **DSP v1:** the chain from §3 in `dsp/`, plus `tools/render`. First voicing done by measurement; **tuning by ear is ongoing** (constants in `AmpProcessor.cpp`, namespace `voicing`).
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
 4. 🔄 **UI design (before any release):** the design in §5, drawn in code (vector), plus the built-in tuner (YIN pitch detection in `dsp/PitchDetector`, <1 cent on test tones) factory presets and saving user presets. *Checked by the user in Reaper on macOS. Still to do: check on Windows, rename/delete user presets.*
-   - Windows text/fonts: fixed by `src/plugin/resources/main.rc` (fonts embedded as Win32 resources); verify on Windows.
+   - Windows text/fonts: fixed by `src/<one|bass>/resources/main.rc` (fonts embedded as Win32 resources); verify on Windows.
 5. **Release:** tests + pluginval green, test on a real Windows machine, name/trademark check, manufacturer name, README with screenshot, tag `v0.1.0`, make the repo public and restore full CI.
 
 **Later (in rough order)**

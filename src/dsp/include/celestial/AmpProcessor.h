@@ -30,7 +30,7 @@ struct AmpParams
   float bass = 0.5f;
   float mid = 0.5f;
   float treble = 0.5f;
-  float presence = 0.5f;
+  float presence = 0.5f; // Celestial Bass: the BLEND knob
   float master = 0.5f;
 
   float outputDb = 0.0f; // Output level, dB

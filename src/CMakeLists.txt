@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 
-# The project/plugin name lives here and in plugin/config.h (+ AU/VST3 plists).
-set(CELESTIAL_PLUGIN_NAME CelestialOne)
-project(${CELESTIAL_PLUGIN_NAME} VERSION 0.1.0 LANGUAGES C CXX)
+# Two plugins: Celestial One (guitar, one/) and Celestial Bass (bass/), sharing shared/ and dsp/.
+# Their identity lives in <plugin>/config.h and <plugin>/resources/*-Info.plist.
+project(CelestialOne VERSION 0.1.0 LANGUAGES C CXX)
 
 # This file lives in src/; third-party code (external/) sits at the repository root.
 get_filename_component(CELESTIAL_REPO_ROOT "${PROJECT_SOURCE_DIR}/.." ABSOLUTE)
@@ -27,5 +27,10 @@ if(CELESTIAL_BUILD_TESTS)
 endif()
 
 if(CELESTIAL_BUILD_PLUGIN)
-  add_subdirectory(plugin)
+  set(IPLUG2_DIR "${CELESTIAL_REPO_ROOT}/external/iPlug2" CACHE PATH "iPlug2 root directory")
+  include(${IPLUG2_DIR}/iPlug2.cmake)
+  find_package(iPlug2 REQUIRED)
+  include(shared/CelestialPlugin.cmake)
+  add_subdirectory(one)
+  add_subdirectory(bass)
 endif()

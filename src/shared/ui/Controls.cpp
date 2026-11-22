@@ -138,6 +138,70 @@ void AmpKnob::Draw(IGraphics& g)
     return;
   }
 
+  if constexpr (brand::kKnobStyle == brand::KnobStyle::Octagon)
+  {
+    // Seen from above: a round black skirt and, on top of it, a raised octagonal cap with concave
+    // (scalloped) sides that turns with the value, a white line on it towards one corner. Light from
+    // the upper left: each scalloped side is lit by how much it faces the light.
+    using namespace layout;
+    const float cx = mCentreX, cy = kControlY - 1.5f, r = kChunkyKnobR, ro = kOctagonR;
+    g.FillCircle(COLOR_BLACK.WithOpacity(0.5f), cx + 1.f, cy + 4.f, r); // clears the scale ticks
+    g.FillCircle(IColor(255, 0x04, 0x04, 0x05), cx, cy + 2.5f, r);
+    g.PathCircle(cx, cy, r);
+    g.PathFill(IPattern::CreateRadialGradient(cx - r * 0.4f, cy - r * 0.5f, r * 1.5f,
+                                              {{IColor(255, 0x26, 0x26, 0x29), 0.f}, {IColor(255, 0x0b, 0x0b, 0x0c), 1.f}}));
+    g.DrawCircle(COLOR_WHITE.WithOpacity(0.10f), cx, cy, r - 0.5f, nullptr, 1.f);
+
+    float vx[8], vy[8];
+    for (int k = 0; k < 8; ++k)
+    {
+      const float va = (deg + 45.f * k) * kDegToRad;
+      vx[k] = ro * std::sin(va);
+      vy[k] = -ro * std::cos(va);
+    }
+    // Each side is a quadratic curve whose control point is pulled in towards the centre.
+    auto ctrl = [&](int k, float& qx, float& qy) {
+      const int n = (k + 1) % 8;
+      qx = 0.5f * (vx[k] + vx[n]) * kOctagonScallop;
+      qy = 0.5f * (vy[k] + vy[n]) * kOctagonScallop;
+    };
+    auto octagon = [&](float dx, float dy) {
+      g.PathMoveTo(cx + dx + vx[0], cy + dy + vy[0]);
+      for (int k = 0; k < 8; ++k)
+      {
+        const int n = (k + 1) % 8;
+        float qx, qy;
+        ctrl(k, qx, qy);
+        g.PathQuadraticBezierTo(cx + dx + qx, cy + dy + qy, cx + dx + vx[n], cy + dy + vy[n]);
+      }
+      g.PathClose();
+    };
+    constexpr float kLift = 2.5f;
+    octagon(1.5f, 3.f);
+    g.PathFill(COLOR_BLACK.WithOpacity(0.55f)); // shadow on the skirt
+    octagon(0.f, 0.f);
+    g.PathFill(IColor(255, 0x03, 0x03, 0x03));   // side of the cap
+    octagon(0.f, -kLift);
+    g.PathFill(IColor(255, 0x1c, 0x1c, 0x1f));   // top of the cap
+    for (int k = 0; k < 8; ++k)
+    {
+      const int n = (k + 1) % 8;
+      const float ex = vx[n] - vx[k], ey = vy[n] - vy[k];
+      const float len = std::sqrt(ex * ex + ey * ey);
+      const float nx = ey / len, ny = -ex / len;               // outward normal (clockwise vertices)
+      const float lit = std::max(0.f, -0.6f * nx - 0.8f * ny); // light from the upper left
+      float qx, qy;
+      ctrl(k, qx, qy);
+      g.PathMoveTo(cx + vx[k], cy - kLift + vy[k]);
+      g.PathQuadraticBezierTo(cx + qx, cy - kLift + qy, cx + vx[n], cy - kLift + vy[n]);
+      g.PathStroke(COLOR_WHITE.WithOpacity(0.04f + 0.30f * lit), 1.2f);
+    }
+    g.PathMoveTo(cx + 3.f * std::sin(a), cy - kLift - 3.f * std::cos(a));
+    g.PathLineTo(cx + (ro - 2.5f) * std::sin(a), cy - kLift - (ro - 2.5f) * std::cos(a));
+    g.PathStroke(color::kPointer, 2.6f, round);
+    return;
+  }
+
   const float cx = mCentreX, cy = layout::kControlY, r = layout::kKnobR;
   g.FillCircle(color::kKnob, cx, cy, r);
 

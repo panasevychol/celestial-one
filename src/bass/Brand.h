@@ -22,17 +22,19 @@ constexpr Crest kCrest = Crest::None; // the planet is on the cabinet badge
 
 // Experiment 2026-11-22: a short head (the sky above the controls about as tall as the preset
 // field) and a taller cabinet; smaller logo to fit (layout::kHeadShift).
-constexpr float kHeadShift = -56.f;
-constexpr float kLogoMaxSize = 26.f;
+constexpr float kHeadShift = -48.f; // -56 until 2026-11-22: "a tiny bit more" head
+constexpr float kLogoMaxSize = 30.f;
 constexpr float kStarDensity = 0.3f; // the short sky looked crowded with all of them (2026-11-22)
 
 // Look of the label bands, knobs, grille and cabinet badge (shared UI code, see src/shared/ui/).
-enum class KnobStyle { Classic, Chunky };
+enum class KnobStyle { Classic, Chunky, Octagon };
 enum class Grille { Basket, Pinstripe };
-enum class Badge { Name, Crest };
+enum class Badge { Name, Crest, CrestAndName };
 constexpr KnobStyle kKnobStyle = KnobStyle::Chunky;  // big fluted knobs with a metal cap
 constexpr Grille kGrille = Grille::Pinstripe;        // black cloth with fine silver threads
 constexpr Badge kBadge = Badge::Crest;               // round planet badge, top left of the cabinet
+constexpr Crest kBadgeEmblem = Crest::Planet;
+constexpr bool kBadgeCentred = false;
 
 // Tolex "Oxblood" (docs/PROJECT.md §5b): deep red, warm against the dark panel.
 const iplug::igraphics::IColor kTolex(255, 0x6b, 0x1e, 0x28);

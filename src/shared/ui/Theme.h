@@ -118,6 +118,8 @@ constexpr float kMeterHalfWidth = 7.f;
 constexpr float kKnobR = 18.f;
 constexpr float kChunkyKnobR = 19.f;       // KnobStyle::Chunky base (its side shows below)
 constexpr float kChunkyBarHalfWidth = 6.f; // its grip bar: 12 px wide, across the whole knob
+constexpr float kOctagonR = 16.f;         // KnobStyle::Octagon cap (circumradius) on a kChunkyKnobR skirt
+constexpr float kOctagonScallop = 0.86f;  // side control point at this share of the mid-side distance (1 = straight)
 constexpr float kTickInner = 22.f, kTickOuter = 26.f, kTickOuterEnd = 28.f;
 constexpr float kKnobMinDeg = -135.f, kKnobMaxDeg = 135.f;
 
@@ -128,10 +130,20 @@ constexpr float kCoarseX0 = 205.f, kCoarseX1 = 512.f, kCoarseY = 162.f + kHeadSh
 constexpr float kFineX0 = 298.5f, kFineX1 = 418.5f, kFineY = 187.f + kHeadShift;
 constexpr float kCoarseRangeCents = 50.f, kFineRangeCents = 10.f;
 
-// Cabinet badge: name plate in the middle (Badge::Name) or round emblem top left (Badge::Crest)
-const IRECT kBadge(335.f, 356.f, 485.f, 388.f);
-constexpr float kRoundBadgeR = 36.f; // 18 px from the grille's top and left edges
-constexpr float kRoundBadgeX = 26.f + 18.f + kRoundBadgeR, kRoundBadgeY = 274.f + kHeadShift + 18.f + kRoundBadgeR;
+// Cabinet badges (Brand.h kBadge): the name plate, a round emblem, or the emblem with the plate
+// under it. Centred: the group sits kBadgeLift above the grille's middle.
+constexpr float kRoundBadgeR = 36.f; // top left: 18 px from the grille's top and left edges; or centred
+constexpr float kBadgeGap = 10.f, kPlateW = 150.f, kPlateH = 32.f, kBadgeLift = 14.f;
+constexpr float kGrillMidY = (274.f + kHeadShift + 470.f) / 2.f;
+constexpr bool kBadgeWithPlate = brand::kBadge == brand::Badge::CrestAndName;
+constexpr float kBadgeGroupH = 2.f * kRoundBadgeR + (kBadgeWithPlate ? kBadgeGap + kPlateH : 0.f);
+constexpr float kRoundBadgeX = brand::kBadgeCentred ? kWidth / 2.f : 26.f + 18.f + kRoundBadgeR;
+constexpr float kRoundBadgeY = brand::kBadgeCentred ? kGrillMidY - kBadgeLift - kBadgeGroupH / 2.f + kRoundBadgeR
+                                                    : 274.f + kHeadShift + 18.f + kRoundBadgeR;
+const IRECT kBadge = kBadgeWithPlate
+                       ? IRECT(kWidth / 2.f - kPlateW / 2.f, kRoundBadgeY + kRoundBadgeR + kBadgeGap,
+                               kWidth / 2.f + kPlateW / 2.f, kRoundBadgeY + kRoundBadgeR + kBadgeGap + kPlateH)
+                       : IRECT(335.f, 356.f, 485.f, 388.f);
 
 inline IRECT groupRect(const Group& g) { return IRECT(g.x, kGroupTop, g.x + g.w, kGroupBottom); }
 inline IRECT bandRect(const Group& g) { return IRECT(g.x + 1.f, kBandTop, g.x + g.w - 1.f, kBandBottom); }

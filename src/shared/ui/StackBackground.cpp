@@ -261,26 +261,33 @@ void drawPlanetEmblem(IGraphics& g, float cx, float cy, float r, float s)
   drawPlanet(g, cx, cy, s);
 }
 
-void drawCrest(IGraphics& g)
+// Round emblem with the crescent moon (Celestial One); `s` scales it from the crest size.
+void drawMoonEmblem(IGraphics& g, float cx, float cy, float r, float s)
 {
-  const float cx = layout::kCrestX, cy = layout::kCrestY, r = layout::kCrestR;
-  if constexpr (brand::kCrest == brand::Crest::None)
-    return;
-  if constexpr (brand::kCrest == brand::Crest::Planet)
-  {
-    drawPlanetEmblem(g, cx, cy, r, 1.f);
-    return;
-  }
   g.FillCircle(color::kPanel, cx, cy, r);
   g.DrawCircle(color::kSilver, cx, cy, r, nullptr, 1.5f);
-  g.DrawCircle(color::kSilver.WithOpacity(0.45f), cx, cy, r - 5.f, nullptr, 1.f);
+  g.DrawCircle(color::kSilver.WithOpacity(0.45f), cx, cy, r - 5.f * s, nullptr, 1.f);
   // Crescent: a gold disc with a panel-coloured disc cut out of its upper right.
-  g.FillCircle(color::kMoon, cx - 2.f, cy + 1.f, 17.f);
-  g.FillCircle(color::kPanel, cx + 5.f, cy - 4.f, 14.f);
-  g.FillCircle(color::kMoon, cx + 11.f, cy - 11.f, 2.f);
-  g.FillCircle(color::kStarBlue, cx + 17.f, cy + 1.f, 1.3f);
-  g.FillCircle(color::kStarPink, cx + 5.f, cy - 20.f, 1.2f);
-  g.FillCircle(color::kStarBlue, cx + 15.f, cy + 12.f, 1.f);
+  g.FillCircle(color::kMoon, cx - 2.f * s, cy + 1.f * s, 17.f * s);
+  g.FillCircle(color::kPanel, cx + 5.f * s, cy - 4.f * s, 14.f * s);
+  g.FillCircle(color::kMoon, cx + 11.f * s, cy - 11.f * s, 2.f * s);
+  g.FillCircle(color::kStarBlue, cx + 17.f * s, cy + 1.f * s, 1.3f * s);
+  g.FillCircle(color::kStarPink, cx + 5.f * s, cy - 20.f * s, 1.2f * s);
+  g.FillCircle(color::kStarBlue, cx + 15.f * s, cy + 12.f * s, 1.f * s);
+}
+
+void drawEmblem(IGraphics& g, brand::Crest kind, float cx, float cy, float r)
+{
+  const float s = r / layout::kCrestR;
+  if (kind == brand::Crest::Planet)
+    drawPlanetEmblem(g, cx, cy, r, s);
+  else if (kind == brand::Crest::Moon)
+    drawMoonEmblem(g, cx, cy, r, s);
+}
+
+void drawCrest(IGraphics& g)
+{
+  drawEmblem(g, brand::kCrest, layout::kCrestX, layout::kCrestY, layout::kCrestR);
 }
 
 // Black cloth with fine silver threads: a 3 px checker of thread crossings, every other one
@@ -336,15 +343,16 @@ void drawGrille(IGraphics& g)
 
 void drawBadge(IGraphics& g)
 {
-  if constexpr (brand::kBadge == brand::Badge::Crest)
+  if constexpr (brand::kBadge != brand::Badge::Name)
   {
     using namespace layout;
-    // Round planet emblem near the top-left corner of the grille, with a soft shadow.
+    // Round emblem on the grille (top left or centred, Brand.h), with a soft shadow.
     for (int i = 3; i >= 1; --i)
       g.FillCircle(COLOR_BLACK.WithOpacity(0.12f + 0.08f * (3 - i)), kRoundBadgeX + 1.f, kRoundBadgeY + 1.5f * i,
                    kRoundBadgeR + i);
-    drawPlanetEmblem(g, kRoundBadgeX, kRoundBadgeY, kRoundBadgeR, kRoundBadgeR / kCrestR);
-    return;
+    drawEmblem(g, brand::kBadgeEmblem, kRoundBadgeX, kRoundBadgeY, kRoundBadgeR);
+    if constexpr (brand::kBadge == brand::Badge::Crest)
+      return;
   }
   const IRECT& b = layout::kBadge;
   // Soft shadow: stacked, slightly offset plates with falling opacity.

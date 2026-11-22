@@ -131,6 +131,8 @@ Agreed with the user through a series of sketches (2026-11-10). Vector only: eve
 
 **Presets:** 8 factory presets with two-word names plus `Default` (every knob at noon = parameter defaults), in `src/one/FactoryPresets.h`, loudness-matched; also listed in the DAW's own preset menu. **User presets:** `Save` (overwrite the current saved preset) and `Save as…` (name typed in the field) write text files to `~/Library/Application Support/CelestialOne/Presets` (macOS) or `%LOCALAPPDATA%\CelestialOne\Presets` (Windows), keyed by parameter name (Celestial Bass: `CelestialBass` instead of `CelestialOne`). The menu is our own drop-down (`PresetMenu`): same width as the field, `FACTORY` / `SAVED` headers not clickable. Not built yet: rename/delete (do it in the file manager for now). Known limitation: choosing a factory preset from the **DAW's own** preset menu also resets the tuner switches (Tuner off, Mute on); the plugin's own preset field never touches them.
 
+- **Revised 2026-11-22** (with the user): the same short head / tall cabinet as Celestial Bass (`kHeadShift = -48`; logo max 30 px; 30 % of the stars), the crescent-moon crest moved off the head onto a **round badge on the cabinet with the name plate under it**, the pair centred and 14 px above the grille's middle, and **knobs with a round skirt and a raised octagonal cap with concave (scalloped) sides** (control point at 0.86 of the mid-side distance; 0.72 was too deep) and a white line (after the user's reference photo; `KnobStyle::Octagon`). The constants are in `src/one/Brand.h`.
+
 ### 5b. Celestial Bass UI
 
 The same layout and controls as Celestial One (head with logo, crest and preset field; control strip; cabinet below; tuner, `LEVEL`, `CAB`), with its own look:
@@ -142,7 +144,7 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
   - **Grille:** black cloth with fine silver threads (3 px checker of thread crossings) instead of the basket weave.
   - **Cab badge:** the round planet emblem (same as the crest, smaller), near the top-left corner of the grille, instead of the name plate.
   - **Knobs** (after the user's reference photo, revised 2026-11-22): a round black base with a thick raised, square-ended **grip bar** across its whole diameter that turns with the value, a white line along the bar's pointer half; shadows and the sides showing below give height; no knurling.
-- **Proportions experiment (2026-11-22):** shorter head and taller cabinet. The sky above the controls is only about as tall as the preset field (`kHeadShift = -56` px moves everything in the head below the panel top up), the logo is smaller (max 26 px), the head crest is gone and only 30% of the stars are drawn (`kStarDensity`; the short sky looked crowded); the planet stays on the cabinet badge.
+- **Proportions experiment (2026-11-22):** shorter head and taller cabinet. The sky above the controls is only about as tall as the preset field (`kHeadShift`, −56 px at first, −48 since 2026-11-22: "a tiny bit more" head, moves everything in the head below the panel top up), the logo is smaller (max 26 px, 30 px since 2026-11-22), the head crest is gone and only 30% of the stars are drawn (`kStarDensity`; the short sky looked crowded); the planet stays on the cabinet badge.
 - All of it is switched by constants in `src/bass/Brand.h` (`kBandMetallic`, `kGrille`, `kBadge`, `kKnobStyle`, `kCrest`, `kHeadShift`, `kLogoMaxSize`); Celestial One keeps its look.
 
 ## 6. Tech stack and licensing

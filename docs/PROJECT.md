@@ -57,24 +57,30 @@ Input → input trim + HPF
 
 **Sound reference** (user, 2026-11-22): a classic American all-tube bass head into an 8x10 cab: deep, round lows, thick low-mid growl around 400–500 Hz, a smooth top, a power section that compresses and saturates warmly with Master up. Our own design, not a copy (no brand names in code or shipped docs, §6).
 
-One channel, no clean/drive switch; the range comes from the knobs: clean at Gain 0, gritty "clank" around noon (treble up for the punk sound), a fully overdriven, mid-heavy roar at 10 with Master up. Controls: `Input`, `Gain`, `Bass`, `Mid`, `Treble`, **`Blend`** (in place of Presence, 2026-11-22), `Master`, `Output`. Same parameter list as Celestial One (`AmpParams`; Blend uses the `presence` slot and is named "Blend" in `src/bass/Brand.h`), so the wrapper is shared. Constants: `voicing` namespace in `src/dsp/src/BassProcessor.cpp`.
+One channel, no clean/drive switch; the range comes from the knobs: clean at Gain 0, gritty "clank" around noon (treble up for the punk sound), a fully overdriven, mid-heavy roar at 10 with Master up. Controls: `Input`, **`Gain`** (drive of the built-in pedal, since 2026-11-22), `Bass`, `Mid`, `Treble`, **`Blend`** (in place of Presence, 2026-11-22), `Master`, `Output`. Same parameter list as Celestial One (`AmpParams`; Blend uses the `presence` slot and is named "Blend" in `src/bass/Brand.h`), so the wrapper is shared. Constants: `voicing` namespace in `src/dsp/src/BassProcessor.cpp`.
 
 ```
 Input → input trim
   → [8x oversampled]
-      → HPF 25 Hz (rumble only: a bass amp keeps its lows)
-      → stage 1 (gain 1.0) → Gain pot (−28..+24 dB, k^1.3) → stage 2 (×8) → stage 3 (×4, slightly cold)
-        with stage-2 coupling 180 Hz (Blend: up to 280 Hz), +9 dB bright shelf at 1.5 kHz and +3 dB
-        at 800 Hz into the stages; after them a +8 dB "clank" peak at 2.3 kHz
-      → Blend: Linkwitz-Riley crossover at 150 Hz; above it always the distorted preamp, below it
-        a crossfade from the distorted lows (0) to a clean low-passed copy of the input (10)
+      → drive pedal (GAIN = its drive, 12..58 dB; fades in over the first quarter of the knob, 0 = bypassed):
+        Linkwitz-Riley split at 250 Hz; high half → +8 dB at 1 kHz, +4 dB shelf from 2.5 kHz →
+        clipper x/(1+x⁴)^¼ → LPF 6 kHz (4th order) → −6 dB at 700 Hz → −3 dB;
+        plus the dry lows below 150 Hz ×2.5 (the lows never go through the clipper)
+      → nearly clean amp: HPF 25 Hz → 3 triode-like stages at a fixed low gain (pot at 1.5)
+        with stage-2 coupling 180 Hz, +9 dB bright shelf at 1.5 kHz, +3 dB at 800 Hz, then a +8 dB
+        "clank" peak at 2.3 kHz
+      → Blend: Linkwitz-Riley crossover at 150 Hz; below it a crossfade from the amp's own lows (0)
+        to a clean low-passed copy of its input (10)
       → active EQ: bass shelf 60 Hz ±15 dB, mid peak 450 Hz (Q 0.7) ±12 dB, treble shelf 2.5 kHz ±12 dB
-      → power amp: Master (−24..+10 dB), depth +4 dB at 60 Hz (Q 0.7), sag 0.5, soft clip (bias 0.12: warmer)
+      → power amp: Master (−24..+10 dB), depth +4 dB at 60 Hz (Q 0.7), sag 0.5, soft clip (bias 0.12)
+      → clean make-up +6 dB while the pedal is bypassed
       → output transformer HPF 25 Hz / LPF 10 kHz
   → [downsample]
   → cabinet: synthetic IR of a big closed-back 10" cab without a horn, 8x10-like (~85 ms), bypassable
   → Output level
 ```
+
+- **Drive pedal into a clean amp** (2026-11-22, the user's live rig: a clean bass amp with a bass overdrive or a metal pedal at low gain in front, "the growl without losing the notes"). The first designs drove the amp itself; at high gain (Full Roar) the notes were "chewed": the level hardly changed between notes (1.2 dB p90-p10 of 50 ms levels, vs 8–9 dB in the DI) and only 19 of the DI's 60 note onsets were detectable. Lowering the amp gain kept the notes but lost the drive ("almost clean"); a transient shaper and a parallel clean path did not convince either. Renders of a pedal stage in front of the nearly clean amp, at rising drive, were compared; the user picked "drive-metal-54" (a metal-pedal style voicing at 54 dB of drive), which is Full Roar now (Gain 9.1). The pedal's dry/wet fade works per band of the 250 Hz split: a plain crossfade notched 250 Hz by 12 dB. Not yet played live (pending).
 
 - **Why Blend:** distorting a bass fundamental makes the lows woolly and intermodulated; heavy modern bass keeps a clean, solid low end under the grind, while a raw rock sound distorts everything. Blend 0 = raw, noon = half and half, 10 = clean lows. It also raises the stage-2 coupling (180 → 280 Hz) so less low end goes into the distortion. The clean copy has the preamp's small-signal gain capped at ×3, so at clean settings Blend barely changes the level.
 - **Phase:** both low bands go through the same LR4 low-pass, so the crossfade is phase-coherent. The first two designs (rising high-passes on the distorted path plus a separate clean low-pass, with Gain or Blend setting the amount) cancelled the fundamental: a saturated stage rebuilds it from the harmonics, phase-shifted by the high-passes, and the clean copy came out nearly opposite (41 Hz up to 30 dB below its 3rd harmonic in mid positions). Now the 41 Hz fundamental stays within ±2.5 dB over the whole Blend range at high gain; a test checks it.
@@ -89,7 +95,7 @@ Input → input trim
 - **Revoiced toward the reference** (2026-11-22, first pass): mid push 800 → 500 Hz, EQ centres moved (bass 80 → 60 Hz, mid 600 → 450 Hz, treble 2 → 2.5 kHz), more Master range and sag, fuller cab curve (+3..4 dB from 65 to 150 Hz, +2 dB at 250 Hz, a milder 1.8 kHz presence) and a +4 dB 60 Hz depth peak. On the test DI the clean sound through the cab now has about the DI's own low-end balance (63 Hz −13 dB rel. 1 kHz; before −19), 250 Hz +4 dB fuller. Possible later, if wanted: a mid-frequency selector and low/high "ultra" switches, as such heads have.
 - **First voicing** (2026-11-21/22) by measurement on a synthetic Karplus-Strong bass DI (`celestial-render --make-bass-di`, peaks −6 dBFS). On it: noon (Blend noon) reaches 30 % THD of a 110 Hz tone at about −15 dBFS (6 on the dial), 10 at −42 dBFS. Tone knobs (knob 10 minus 0): bass 14 dB at 40 Hz, mid 16 dB at 500 Hz, treble about 14 dB at 4 kHz. **To be tuned by ear on the user's real bass DI** (the synthetic guitar DI misled the guitar voicing before).
 - Tuner: the shared pitch detector covers bass (tested down to low B, 30.9 Hz).
-- Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (Blend 1: raw), Scooped Growl; loudness-matched on the synthetic DI (re-measure on a real one).
+- Factory presets (`src/bass/FactoryPresets.h`): Default, Clean Round, Warm Thump, Punk Clank, Grind Drive, Full Roar (the picked pedal sound), Scooped Growl; loudness-matched on the user's DI (about −18 dBFS RMS).
 
 ## 4. Code structure
 

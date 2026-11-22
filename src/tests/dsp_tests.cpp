@@ -443,26 +443,29 @@ void testParameterJumpsAreSmooth()
 
 void testBassGainAddsDistortionGradually()
 {
-  // A low note (A1, 55 Hz) played at a moderate level; distortion is measured on the harmonics.
+  // Gain drives the pedal, which works above ~250 Hz (the lows stay clean by design): a 330 Hz tone.
   const double fs = 48000.0;
-  const auto in = sine(fs, 55.0, 0.6, 0.05f);
+  const auto in = sine(fs, 330.0, 0.6, 0.05f);
   double prev = -1;
   for (float g : {0.f, 0.5f, 1.f})
   {
     AmpParams p;
     p.gain = g;
     p.cabEnabled = false;
-    const double d = thd(render<BassProcessor>(in, fs, p), fs, 55.0, in.size() / 2, in.size());
+    const double d = thd(render<BassProcessor>(in, fs, p), fs, 330.0, in.size() / 2, in.size());
     CHECK_MSG(d > prev, "gain=%g thd=%g prev=%g", g, d, prev);
     prev = d;
   }
-  // Gain 0 stays clean at a normal playing level.
+  // Gain 0 (pedal bypassed) stays clean at a normal playing level, lows included.
   AmpParams clean;
   clean.gain = 0.f;
   clean.cabEnabled = false;
-  const auto played = sine(fs, 55.0, 0.6, 0.2f);
-  const double d0 = thd(render<BassProcessor>(played, fs, clean), fs, 55.0, played.size() / 2, played.size());
-  CHECK_MSG(d0 < 0.03, "gain 0 thd=%g", d0);
+  for (double f : {55.0, 330.0})
+  {
+    const auto played = sine(fs, f, 0.6, 0.2f);
+    const double d0 = thd(render<BassProcessor>(played, fs, clean), fs, f, played.size() / 2, played.size());
+    CHECK_MSG(d0 < 0.03, "gain 0, %g Hz: thd=%g", f, d0);
+  }
 }
 
 void testBassKeepsLowsWhenDriven()
@@ -511,33 +514,25 @@ void testBassToneControls()
   }
 }
 
-void testBassBlendCleansTheLows()
+void testBassBlendKeepsTheFundamental()
 {
-  // High gain, low E (41 Hz). Blend moves the low band from distorted to clean: the 2nd harmonic
-  // (82 Hz, still in the low band) drops, and at no Blend position does the fundamental collapse
+  // Low E (41 Hz), driven, at every Blend position: the fundamental stays the strongest component
   // (a phase cancellation between the two low bands once made it 30 dB weaker in mid positions).
   const double fs = 48000.0;
   const auto in = sine(fs, 41.2, 0.8, 0.3f);
-  double h2AtZero = 0, h2AtTen = 0, fundMin = 1e9, fundMax = 0;
-  for (float b : {0.f, 0.25f, 0.5f, 0.75f, 1.f})
-  {
-    AmpParams p;
-    p.gain = 0.9f;
-    p.presence = b; // Blend
-    p.cabEnabled = false;
-    const auto out = render<BassProcessor>(in, fs, p);
-    const size_t a = out.size() / 2, e = out.size();
-    const double fund = toneAmplitude(out, fs, 41.2, a, e);
-    const double h2 = toneAmplitude(out, fs, 82.4, a, e) / fund;
-    fundMin = std::min(fundMin, fund);
-    fundMax = std::max(fundMax, fund);
-    if (b == 0.f) h2AtZero = h2;
-    if (b == 1.f) h2AtTen = h2;
-  }
-  // Blend 0 is thinner on purpose (the distorted path gets its lows cut at 180 Hz before stage 2, so
-  // its rebuilt fundamental is weaker): ~8 dB less than at 10. A cancellation would be far more.
-  CHECK_MSG(db(fundMax) - db(fundMin) < 10.0, "fundamental varies %.1f dB over Blend", db(fundMax) - db(fundMin));
-  CHECK_MSG(db(h2AtTen) < db(h2AtZero) - 6.0, "H2 at Blend 0 %.1f dB, at 10 %.1f dB", db(h2AtZero), db(h2AtTen));
+  for (float g : {0.5f, 0.9f})
+    for (float b : {0.f, 0.25f, 0.5f, 0.75f, 1.f})
+    {
+      AmpParams p;
+      p.gain = g;
+      p.presence = b; // Blend
+      p.cabEnabled = false;
+      const auto out = render<BassProcessor>(in, fs, p);
+      const size_t a = out.size() / 2, e = out.size();
+      const double fund = toneAmplitude(out, fs, 41.2, a, e);
+      for (int h = 2; h <= 6; ++h)
+        CHECK_MSG(fund > toneAmplitude(out, fs, 41.2 * h, a, e), "gain %g blend %g: H%d above the fundamental", g, b, h);
+    }
 }
 
 void testBassCabinetIrFollowsTarget()
@@ -695,7 +690,7 @@ int main()
   testBassGainAddsDistortionGradually();
   testBassKeepsLowsWhenDriven();
   testBassToneControls();
-  testBassBlendCleansTheLows();
+  testBassBlendKeepsTheFundamental();
   testBassCabinetIrFollowsTarget();
   testConvolverMatchesDirectConvolution();
   testCabinetIrFollowsTarget();

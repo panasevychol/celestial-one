@@ -35,8 +35,33 @@ constexpr double kClankHz = 2300.0, kClankQ = 1.1, kClankDb = 8.0;
 constexpr double kBrightHz = 1500.0, kBrightDb = 9.0;
 constexpr double kMidPushHz = 800.0, kMidPushDb = 3.0;
 
-// Gain pot (between stages 1 and 2): dB = min + range * k^taper.
+// The amp's own gain pot (between stages 1 and 2): dB = min + range * k^taper. Since the drive
+// pedal (2026-11-22) it is fixed at kAmpGainKnob, nearly clean; the GAIN knob drives the pedal.
 constexpr double kGainMinDb = -28.0, kGainMaxDb = 24.0, kGainTaper = 1.3;
+constexpr double kAmpGainKnob = 0.15;
+
+// Drive pedal in front of the amp. The user's live sound: a clean bass amp with a drive pedal at
+// low gain in front ("the growl without losing the notes"). Driving the amp itself ate the notes:
+// at high gain the level hardly changed between notes (1.2 dB p90-p10 vs 8-9 dB in the DI). Picked
+// from renders on the user's DI ("drive-metal-54"): lows cut steeply before the clipper (250 Hz,
+// 4th order), +8 dB at 1 kHz and +4 dB above 2.5 kHz into it, a hard symmetric clipper, 6 kHz
+// low-pass, -6 dB at 700 Hz, the dry lows below 150 Hz added back at x2.5.
+constexpr double kPedHpHz = 250.0;
+constexpr double kPedMidHz = 1000.0, kPedMidQ = 0.7, kPedMidDb = 8.0;
+constexpr double kPedBrightHz = 2500.0, kPedBrightDb = 4.0;
+constexpr double kPedLpHz = 6000.0;
+constexpr double kPedScoopHz = 700.0, kPedScoopQ = 0.8, kPedScoopDb = -6.0;
+constexpr double kPedLevelDb = -3.0;
+constexpr double kPedLowKeepHz = 150.0, kPedLowKeep = 2.5;
+// GAIN knob: pedal drive in dB, linear in the knob (9.1 on the dial = 54 dB, the picked render);
+// the pedal fades in over the first quarter of the knob, so 0 is the clean amp. The fade works per
+// band of a Linkwitz-Riley split at kPedHpHz (the pedal's input high-pass is its high half), so the
+// clean and pedal signals stay phase-coherent: a plain dry/wet crossfade notched 250 Hz by 12 dB.
+// The clean (bypassed) sound gets kPedCleanDb of make-up after the power amp (before it, it drove
+// the amp's first stage into 3% THD), so Gain 0 is not far quieter.
+constexpr double kPedDriveMinDb = 12.0, kPedDriveMaxDb = 58.0;
+constexpr double kPedMixFullAt = 0.25;
+constexpr double kPedCleanDb = 6.0;
 
 // BLEND: a Linkwitz-Riley (4th-order) crossover at kCrossoverHz. Above it the sound is always the
 // distorted preamp; below it Blend crossfades from the distorted lows (0: raw, everything
@@ -67,7 +92,7 @@ constexpr double kDepthHz = 60.0, kDepthQ = 0.7, kDepthDb = 4.0; // round low-en
 constexpr double kSagAmount = 0.5, kSagAttackMs = 25.0, kSagReleaseMs = 300.0; // was 0.4
 constexpr double kTransformerHpHz = 25.0, kTransformerLpHz = 10000.0;
 
-constexpr double kOutputTrim = 0.64; // Default ≈ -18 dBFS RMS on the user's real bass DI (2026-11-22)
+constexpr double kOutputTrim = 0.47; // Default ≈ -18 dBFS RMS on the user's real bass DI (2026-11-22)
 
 constexpr double kControlSmoothMs = 30.0;
 constexpr double kCabFadeMs = 10.0;
@@ -83,6 +108,25 @@ double gainKnobToLin(double k)
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 // Clean path level: the preamp's small-signal gain at this Gain setting, capped.
+double pedalDriveFor(double knob)
+{
+  using namespace voicing;
+  return dbToLin(kPedDriveMinDb + (kPedDriveMaxDb - kPedDriveMinDb) * knob);
+}
+
+double pedalMixFor(double knob)
+{
+  const double t = std::clamp(knob / voicing::kPedMixFullAt, 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+// Diode-like clipper: x / (1 + |x|^4)^(1/4). Unity gain for small signals, hard-ish knee at 1.
+double pedalClip(double x)
+{
+  const double x2 = x * x;
+  return x / std::sqrt(std::sqrt(1.0 + x2 * x2));
+}
+
 double cleanGainFor(double gainLin) { return std::min(voicing::kSmallSignalGain * gainLin, voicing::kCleanMaxGain); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
@@ -159,6 +203,43 @@ double BassProcessor::Preamp::process(double x, double gainLin, double blend, do
   return high + (1.0 - blend) * low + blend * clean;
 }
 
+// ---- Pedal ----------------------------------------------------------------------------------
+
+void BassProcessor::Pedal::prepare(double fs)
+{
+  using namespace voicing;
+  for (Biquad* b : {&hp1, &hp2})
+    b->design(Biquad::Type::HighPass, kPedHpHz, 0.70710678, 0.0, fs);
+  mid.design(Biquad::Type::Peak, kPedMidHz, kPedMidQ, kPedMidDb, fs);
+  bright.design(Biquad::Type::HighShelf, kPedBrightHz, 0.7, kPedBrightDb, fs);
+  for (Biquad* b : {&lp1, &lp2})
+    b->design(Biquad::Type::LowPass, kPedLpHz, 0.70710678, 0.0, fs);
+  scoop.design(Biquad::Type::Peak, kPedScoopHz, kPedScoopQ, kPedScoopDb, fs);
+  for (Biquad* b : {&low1, &low2})
+    b->design(Biquad::Type::LowPass, kPedLowKeepHz, 0.70710678, 0.0, fs);
+  for (Biquad* b : {&dryLow1, &dryLow2})
+    b->design(Biquad::Type::LowPass, kPedHpHz, 0.70710678, 0.0, fs);
+}
+
+void BassProcessor::Pedal::reset()
+{
+  for (Biquad* b : {&hp1, &hp2, &mid, &bright, &lp1, &lp2, &scoop, &low1, &low2, &dryLow1, &dryLow2})
+    b->reset();
+}
+
+double BassProcessor::Pedal::process(double dry, double driveLin, double mix)
+{
+  using namespace voicing;
+  static const double kLevel = std::pow(10.0, kPedLevelDb / 20.0);
+  const double high = hp2.process(hp1.process(dry));          // LR4 high half
+  const double low = dryLow2.process(dryLow1.process(dry));   // LR4 low half
+  double v = bright.process(mid.process(high)) * driveLin;
+  v = scoop.process(lp2.process(lp1.process(pedalClip(v)))) * kLevel;
+  const double wet = v + kPedLowKeep * low2.process(low1.process(dry));
+  const double clean = high + low;
+  return clean + mix * (wet - clean);
+}
+
 // ---- Power amp -----------------------------------------------------------------------------
 
 void BassProcessor::PowerAmp::prepare(double fs)
@@ -199,6 +280,7 @@ void BassProcessor::prepare(double sampleRate)
 {
   mSampleRate = sampleRate;
   const double osRate = sampleRate * kOs;
+  mPedal.prepare(osRate);
   mPreamp.prepare(osRate);
   mPowerAmp.prepare(osRate);
   mCabinet.prepare(designCabinetIr(sampleRate, 2.5, 7, kBassCabinet));
@@ -216,6 +298,7 @@ void BassProcessor::prepare(double sampleRate)
 void BassProcessor::reset()
 {
   mOversampler.reset();
+  mPedal.reset();
   mPreamp.reset();
   mToneBass.reset();
   mToneMid.reset();
@@ -229,7 +312,9 @@ void BassProcessor::reset()
   mTreble.value = clamp01(mParams.treble);
   mBlend.value = clamp01(mParams.presence);
   mMaster.value = clamp01(mParams.master);
-  mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mDriveEnd = float(pedalDriveFor(mGain.value));
+  mMixEnd = float(pedalMixFor(mGain.value));
+  mAmpGainLin = float(gainKnobToLin(voicing::kAmpGainKnob));
   mMasterLinEnd = float(masterKnobToLin(mMaster.value));
   mPhase = 0;
 
@@ -257,14 +342,16 @@ void BassProcessor::updateControls()
   mBlend.step(clamp01(mParams.presence)); // Blend
   mMaster.step(clamp01(mParams.master));
 
-  mGainLinStart = mGainLinEnd;
-  mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mDriveStart = mDriveEnd;
+  mDriveEnd = float(pedalDriveFor(mGain.value));
+  mMixStart = mMixEnd;
+  mMixEnd = float(pedalMixFor(mGain.value));
   mMasterLinStart = mMasterLinEnd;
   mMasterLinEnd = float(masterKnobToLin(mMaster.value));
 
   const double fsOs = mSampleRate * kOs;
   mBlendPos = mBlend.value;
-  mCleanGain = float(cleanGainFor(mGainLinEnd));
+  mCleanGain = float(cleanGainFor(mAmpGainLin));
   mPreamp.setBlend(mBlendPos, fsOs);
 
   auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); };
@@ -280,16 +367,19 @@ void BassProcessor::processChunk(const float* in, float* out, int n)
 
   const int first = mPhase * kOs;
   constexpr double kSpan = kChunk * kOs;
-  const double blend = mBlendPos, cleanGain = mCleanGain;
+  const double blend = mBlendPos, cleanGain = mCleanGain, ampGain = mAmpGainLin;
+  static const double cleanMakeup = dbToLin(voicing::kPedCleanDb);
   for (int i = 0; i < n * kOs; ++i)
   {
     const double frac = (first + i + 1) / kSpan;
-    const double gain = mGainLinStart + (mGainLinEnd - mGainLinStart) * frac;
+    const double drive = mDriveStart + (mDriveEnd - mDriveStart) * frac;
+    const double mix = mMixStart + (mMixEnd - mMixStart) * frac;
     const double master = mMasterLinStart + (mMasterLinEnd - mMasterLinStart) * frac;
 
-    double x = mPreamp.process(os[i], gain, blend, cleanGain);
+    double x = mPedal.process(os[i], drive, mix);
+    x = mPreamp.process(x, ampGain, blend, cleanGain);
     x = mToneTreble.process(mToneMid.process(mToneBass.process(x)));
-    os[i] = mPowerAmp.process(x, master);
+    os[i] = mPowerAmp.process(x, master) * (cleanMakeup + (1.0 - cleanMakeup) * mix);
   }
 
   mOversampler.downsample(os, out, n);

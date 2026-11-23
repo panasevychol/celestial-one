@@ -507,6 +507,19 @@ void testBassAmpModeWhenBoostOff()
   CHECK_MSG(peak(out) < 16.f, "peak=%g", peak(out));
 }
 
+void testGuitarGainZeroIsClean()
+{
+  // A hot humbucker peaks near 0 dBFS: Gain 0 must stay clean at -10 dBFS (it was a light
+  // overdrive before 2026-11-24).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 220.0, 0.5, 0.316f);
+  AmpParams p;
+  p.gain = 0.f;
+  p.cabEnabled = false;
+  const double d = thd(render<AmpProcessor>(in, fs, p), fs, 220.0, in.size() / 2, in.size());
+  CHECK_MSG(d < 0.03, "gain 0 at -10 dBFS: thd=%g", d);
+}
+
 void testGuitarBoost()
 {
   // BOOST on puts the tight pedal in front of the amp: the low end into the amp is cut (less at
@@ -754,6 +767,7 @@ int main()
   testBassBlendKeepsTheFundamental();
   testBassAmpModeWhenBoostOff();
   testGuitarBoost();
+  testGuitarGainZeroIsClean();
   testBassCabinetIrFollowsTarget();
   testConvolverMatchesDirectConvolution();
   testCabinetIrFollowsTarget();

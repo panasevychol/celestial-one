@@ -20,7 +20,10 @@ constexpr double kBrightHz = 1500.0;     // upper-mid bite into the gain stages 
 constexpr double kBrightDb = 3.0;
 constexpr double kMidPushHz = 1200.0;      // mid-forward character (British voicing)
 constexpr double kMidPushDb = 3.0;
-constexpr double kStageGain[4] = {2.5, 7.0, 5.0, 3.0};
+// Stage 1 gain 2.5 -> 1.25 and the built-in boost +9 -> +3 dB (2026-11-24): with a hot humbucker
+// Gain 0 was a light overdrive, not clean (3% THD from -24 dBFS input; now from -9). The gain pot
+// takes the difference, so the cascade's character is unchanged (see kGainMinDb).
+constexpr double kStageGain[4] = {1.25, 7.0, 5.0, 3.0};
 // Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
 // which under hot input shifted its operating point and sputtered like a blown speaker.
 constexpr double kStageBias[4] = {0.08, -0.12, 0.10, 0.30}; // last stage "cold": rasp and edge
@@ -33,7 +36,10 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
 // Taper chosen so the knob at noon gives +6.2 dB, the chosen default voicing (cleaner at 0: the
 // built-in boost adds 9 dB).
-constexpr double kGainMinDb = -43.0, kGainMaxDb = 28.0, kGainTaper = 0.5306;
+// 2026-11-24 ("with a humbucker heavy metal starts at 4"): about 6 dB less gain from noon up, and
+// the 12 dB taken from stage 1 and the boost added back on the pot: -50..+34 dB, k^0.43 (noon
+// +12.3 dB). Measured on the user's Tele DI, the new 8 on the dial sounds as the old 6.8 did.
+constexpr double kGainMinDb = -50.0, kGainMaxDb = 34.0, kGainTaper = 0.43;
 
 // Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
 // halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21
@@ -61,20 +67,27 @@ constexpr double kSagAmount = 0.35, kSagAttackMs = 30.0, kSagReleaseMs = 350.0;
 constexpr double kTransformerHpHz = 35.0, kTransformerLpHz = 11000.0;
 
 // Built-in boost in front of the preamp: keeps half the lows, cuts the rest below 400 Hz, +6 dB
-// hump at 600 Hz, gentle top cut, +9 dB overall. "Juicy" rather than "dry": chosen by ear.
+// hump at 600 Hz, gentle top cut, +3 dB overall (+9 until 2026-11-24, see kStageGain). "Juicy"
+// rather than "dry": chosen by ear.
 constexpr double kBoostLowCutHz = 400.0, kBoostLowKeep = 0.5;
 constexpr double kBoostHumpHz = 600.0, kBoostHumpQ = 0.5, kBoostHumpDb = 6.0;
-constexpr double kBoostHighCutHz = 6000.0, kBoostDb = 9.0;
+constexpr double kBoostHighCutHz = 6000.0, kBoostDb = 3.0;
 
 
 // BOOST pedal (picked by the user from renders on the guitar DI, 2026-11-22, "tight-drive-15": a
-// metal-style pedal at low drive): lows cut steeply before the clipper (250 Hz, 4th order), +6 dB
+// metal-style pedal at low drive): lows cut steeply before the clipper (200 Hz, 4th order; 250
+// until 2026-11-24, "a touch more lows": +3 dB at 125 Hz), +6 dB
 // at 1 kHz, 15 dB of drive into a hard symmetric clipper, 6 kHz low-pass, -4 dB at 700 Hz, unity
 // level. With BOOST on it replaces the built-in boost. Level is within 0.5 dB of BOOST off at
 // High Gain, so no make-up.
-constexpr double kPedHpHz = 250.0, kPedMidHz = 1000.0, kPedMidQ = 0.7, kPedMidDb = 6.0;
+constexpr double kPedHpHz = 200.0, kPedMidHz = 1000.0, kPedMidQ = 0.7, kPedMidDb = 6.0;
 constexpr double kPedDriveDb = 15.0, kPedLpHz = 6000.0;
 constexpr double kPedScoopHz = 700.0, kPedScoopQ = 0.8, kPedScoopDb = -4.0;
+
+// Clean make-up: at the bottom of the Gain knob the amp is clean and its level follows the pot, so
+// Gain 0 was ~27 dB below noon after the 2026-11-24 gain change. A make-up by pot gain (dB -> dB,
+// linear in between, 0 from -7.6 dB up) keeps Gain 0 about 6 dB below noon on the user's DI.
+constexpr double kCleanMakeup[][2] = {{-50.0, 20.8}, {-26.8, 5.3}, {-18.8, 2.7}, {-12.3, 1.2}, {-7.6, 0.0}};
 
 // Overall
 constexpr double kOutputTrim = 0.25; // brings the default setting to a sensible level
@@ -93,6 +106,22 @@ double gainKnobToLin(double k)
 {
   return dbToLin(voicing::kGainMinDb + (voicing::kGainMaxDb - voicing::kGainMinDb) * std::pow(k, voicing::kGainTaper));
 }
+double cleanMakeupLin(double k)
+{
+  using namespace voicing;
+  const double potDb = kGainMinDb + (kGainMaxDb - kGainMinDb) * std::pow(k, kGainTaper);
+  constexpr int n = int(sizeof(kCleanMakeup) / sizeof(kCleanMakeup[0]));
+  if (potDb >= kCleanMakeup[n - 1][0])
+    return 1.0;
+  for (int i = 1; i < n; ++i)
+    if (potDb <= kCleanMakeup[i][0])
+    {
+      const double t = (potDb - kCleanMakeup[i - 1][0]) / (kCleanMakeup[i][0] - kCleanMakeup[i - 1][0]);
+      return dbToLin(kCleanMakeup[i - 1][1] + t * (kCleanMakeup[i][1] - kCleanMakeup[i - 1][1]));
+    }
+  return dbToLin(kCleanMakeup[0][1]);
+}
+
 double masterKnobToLin(double k) { return dbToLin(voicing::kMasterMinDb + (voicing::kMasterMaxDb - voicing::kMasterMinDb) * k); }
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
@@ -299,6 +328,7 @@ void AmpProcessor::reset()
   mBoostSwitch.value = (mParams.boost < 0 ? kBoostDefault : mParams.boost != 0) ? 1.f : 0.f;
   mBoostEnd = mBoostSwitch.value;
   mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mMakeupEnd = float(cleanMakeupLin(mGain.value));
   mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, voicing::kMasterCentre)));
   mPhase = 0;
 
@@ -331,6 +361,8 @@ void AmpProcessor::updateControls()
   // Gain and master are ramped per sample across the chunk; filters are updated per chunk.
   mGainLinStart = mGainLinEnd;
   mGainLinEnd = float(gainKnobToLin(mGain.value));
+  mMakeupStart = mMakeupEnd;
+  mMakeupEnd = float(cleanMakeupLin(mGain.value));
   mMasterLinStart = mMasterLinEnd;
   mMasterLinEnd = float(masterKnobToLin(centred(mMaster.value, kMasterCentre)));
 
@@ -380,7 +412,8 @@ void AmpProcessor::processChunk(const float* in, const float* raw, float* out, i
     const double cab = mCabinet.process(static_cast<float>(direct));
     const double mix = mCabMix.next();
     const double y = direct + mix * (cab - direct);
-    out[i] = static_cast<float>(voicing::kOutputTrim * y * mOutputGain.next());
+    const double makeup = mMakeupStart + (mMakeupEnd - mMakeupStart) * double(mPhase + i + 1) / kChunk;
+    out[i] = static_cast<float>(voicing::kOutputTrim * makeup * y * mOutputGain.next());
   }
 }
 

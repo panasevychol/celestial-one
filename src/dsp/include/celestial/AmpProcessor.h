@@ -147,6 +147,7 @@ private:
   ControlSmoother mGain, mBass, mMid, mTreble, mPresence, mMaster, mBoostSwitch;
   float mBoostStart = 0.f, mBoostEnd = 0.f;
   float mGainLinStart = 0.f, mGainLinEnd = 0.f;
+  float mMakeupStart = 1.f, mMakeupEnd = 1.f; // clean make-up (low Gain), see kCleanMakeup
   float mMasterLinStart = 0.f, mMasterLinEnd = 0.f;
   int mPhase = 0; // position inside the current chunk
 

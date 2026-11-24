@@ -36,10 +36,12 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // much and muddy; 3 stages with -34..+24 sounded "like a broken radio".
 // Taper chosen so the knob at noon gives +6.2 dB, the chosen default voicing (cleaner at 0: the
 // built-in boost adds 9 dB).
-// 2026-11-24 ("with a humbucker heavy metal starts at 4"): about 6 dB less gain from noon up, and
-// the 12 dB taken from stage 1 and the boost added back on the pot: -50..+34 dB, k^0.43 (noon
-// +12.3 dB). Measured on the user's Tele DI, the new 8 on the dial sounds as the old 6.8 did.
-constexpr double kGainMinDb = -50.0, kGainMaxDb = 34.0, kGainTaper = 0.43;
+// 2026-11-24: the 12 dB taken from stage 1 and the boost (see kStageGain) are back on the pot, so
+// from about 2 on the dial the cascade gets what it did before (within ~1 dB), while Gain 0 stays
+// clean: -50..+40.1 dB, k^0.39. (A 6 dB overall cut for hot humbuckers was tried the same day and
+// reverted: the humbucker had clipped in the audio interface; the Input knob and the interface
+// gain are for matching pickups, like on a real amp.)
+constexpr double kGainMinDb = -50.0, kGainMaxDb = 40.1, kGainTaper = 0.39;
 
 // Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
 // halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21

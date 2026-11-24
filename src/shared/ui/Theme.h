@@ -147,8 +147,10 @@ constexpr float kKnobMinDeg = -135.f, kKnobMaxDeg = 135.f;
 constexpr float kNoteX = 94.f, kNoteY = 175.5f + kHeadShift, kNoteR = 24.f;
 constexpr int kCoarseLamps = 15, kFineLamps = 9;
 constexpr float kPitchCentreX = kPitchGroup.x + kPitchGroup.w / 2.f;
-constexpr float kCoarseX0 = kPitchCentreX - 130.5f, kCoarseX1 = kPitchCentreX + 130.5f, kCoarseY = 162.f + kHeadShift;
-constexpr float kFineX0 = kPitchCentreX - 60.f, kFineX1 = kPitchCentreX + 60.f, kFineY = 187.f + kHeadShift;
+// Rows centred in the group below its label band (2026-11-24: they sat 7 px high).
+constexpr float kCoarseX0 = kPitchCentreX - 130.5f, kCoarseX1 = kPitchCentreX + 130.5f, kCoarseY = 169.f + kHeadShift;
+constexpr float kFineX0 = kPitchCentreX - 60.f, kFineX1 = kPitchCentreX + 60.f, kFineY = 194.f + kHeadShift;
+constexpr float kCoarseTickTop = kCoarseY - 18.f; // the scale ticks above the coarse row
 constexpr float kCoarseRangeCents = 50.f, kFineRangeCents = 10.f;
 
 // Cabinet badges (Brand.h kBadge): the name plate, a round emblem, or the emblem with the plate

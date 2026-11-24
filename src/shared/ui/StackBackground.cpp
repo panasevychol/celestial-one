@@ -427,7 +427,7 @@ void StackBackground::drawTunerStrip(IGraphics& g)
   {
     const float x = kCoarseX0 + (kCoarseX1 - kCoarseX0) * i / (kCoarseLamps - 1);
     const bool centre = i == kCoarseLamps / 2;
-    g.DrawLine(color::kLabel, x, centre ? kBandBottom + 2.f : kBandBottom + 4.5f, x, kBandBottom + 7.f, nullptr,
+    g.DrawLine(color::kLabel, x, centre ? kCoarseTickTop : kCoarseTickTop + 2.5f, x, kCoarseTickTop + 5.f, nullptr,
                centre ? 1.6f : 1.f);
   }
 

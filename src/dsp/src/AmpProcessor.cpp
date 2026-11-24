@@ -48,7 +48,9 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // gain are for matching pickups, like on a real amp.)
 // Taper 0.39 -> 0.552 (2026-11-24, "for articulate distortion I turn it down to 3.5-4, even on the
 // Tele"): noon now gives what 3.75 gave, the ends are unchanged; presets converted (k' = k^0.7065).
-constexpr double kGainMinDb = -50.0, kGainMaxDb = 40.1, kGainTaper = 0.552;
+// Max 40.1 -> 37.1 dB (2026-11-25, "a touch too much gain"): -2 dB at noon, -3 dB at 10, the clean
+// bottom of the knob unchanged.
+constexpr double kGainMinDb = -50.0, kGainMaxDb = 37.1, kGainTaper = 0.552;
 
 // Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
 // halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21

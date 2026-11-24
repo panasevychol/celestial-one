@@ -23,10 +23,12 @@ constexpr double kMidPushDb = 3.0;
 // Stage 1 gain 2.5 -> 1.25 and the built-in boost +9 -> +3 dB (2026-11-24): with a hot humbucker
 // Gain 0 was a light overdrive, not clean (3% THD from -24 dBFS input; now from -9). The gain pot
 // takes the difference, so the cascade's character is unchanged (see kGainMinDb).
-// Stages 3-4: 5 / 3 -> 2 / 1.5 and a harder knee on stage 4 (2026-11-24, render "4-fewer-harder-
-// stages", picked by the user for more growl and rasp on open chords: the cascade compressed and
-// smoothed everything, "flat"). Fewer dB of soft saturation, one harder clip at the end.
-constexpr double kStageGain[4] = {1.25, 7.0, 2.0, 1.5};
+// Stages 3-4: 5 / 3 -> 2 / 6 with a hard knee on stage 4 (2026-11-24/25). The user picked a render with
+// fewer, harder stages for more growl and rasp on open chords (the soft cascade compressed and
+// smoothed everything, "flat"); at 2 / 1.5 it played "too light" (10% THD came ~15 dB later), so
+// stage 4 now drives its hard knee harder: the THD map matches the old soft cascade within ~1 dB,
+// with the light stage 3 and the hard final clip kept.
+constexpr double kStageGain[4] = {1.25, 7.0, 2.0, 6.0};
 // Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
 // which under hot input shifted its operating point and sputtered like a blown speaker.
 constexpr double kStageBias[4] = {0.08, -0.12, 0.10, 0.30}; // last stage "cold": rasp and edge
@@ -62,10 +64,11 @@ constexpr double kPresenceHz = 2800.0, kPresenceMinDb = -10.0, kPresenceNoonDb =
 
 // Active EQ stacked on the passive tone stack (±dB at the knob extremes, 0 dB at noon), so the
 // knobs are clearly audible even after the distortion compresses everything.
-// Bass: a peak at 180 Hz (2026-11-24; was a 120 Hz shelf that mostly moved 63 Hz, which a guitar
-// through a 4x12 hardly has: "I change it and hear almost nothing"). Knob 10 minus 0 on the Tele DI:
-// +19 dB at 125 Hz, +13 dB at 250 Hz (was +10 / +4).
-constexpr double kBassHz = 180.0, kBassRangeDb = 11.0;
+// Bass: a peak at 250 Hz, Q 0.8 (2026-11-25), and the passive stack's bass pot fixed at noon. The knob
+// used to move the stack's bass too, which swung 63 Hz by up to 24 dB, a range a guitar through a 4x12
+// hardly has ("the bass knob still does something too low to hear"; a 180 Hz peak on 2026-11-24 was
+// not enough). Knob 10 minus 0 on the Tele DI at noon gain: 63 Hz +2, 125 +8, 250 +12, 500 +6 dB.
+constexpr double kBassHz = 250.0, kBassRangeDb = 11.0;
 constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 10.0;
 constexpr double kTrebleHz = 2000.0, kTrebleRangeDb = 12.0; // widened 2026-11-21: "knobs barely audible"
 // Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
@@ -96,12 +99,14 @@ constexpr double kPedScoopHz = 700.0, kPedScoopQ = 0.8, kPedScoopDb = -4.0;
 
 // Clean make-up: at the bottom of the Gain knob the amp is clean and its level follows the pot, so
 // Gain 0 was ~27 dB below noon after the 2026-11-24 gain change. A make-up by pot gain (dB -> dB,
-// linear in between) keeps Gain 0 about 6 dB below noon and the rest of the knob near noon's level
-// on the user's DI (re-derived for the lighter stages 3-4, 2026-11-24).
-constexpr double kCleanMakeup[][2] = {{-50.0, 31.8}, {-38.2, 23.3}, {-32.8, 18.2}, {-24.7, 11.1}, {-18.4, 6.8}, {-13.0, 4.4}, {-8.1, 2.8}, {-3.5, 2.0}, {5.2, 0.9}, {13.0, 0.0}};
+// linear in between) keeps Gain 0 about 9 dB below noon and the low end of the knob ~4 dB below it
+// on the user's Tele DI (re-derived for stages 3-4 at 2 / 6, 2026-11-25). Deliberately partial: the
+// make-up is fixed per knob position, so with a hotter input the clean end gets louder, and a full
+// match made a hot humbucker's low-gain sound louder than its high gain (and a fast gain sweep bump).
+constexpr double kCleanMakeup[][2] = {{-50.0, 19.2}, {-38.2, 11.8}, {-32.8, 7.8}, {-24.7, 2.0}, {-13.0, 0.0}};
 
 // Overall
-constexpr double kOutputTrim = 0.354; // brings the default setting to a sensible level (+3 dB for the lighter stages 3-4)
+constexpr double kOutputTrim = 0.269; // brings the default setting to a sensible level
 
 // Controls
 constexpr double kControlSmoothMs = 30.0;
@@ -389,10 +394,11 @@ void AmpProcessor::updateControls()
 
   const double mid = centred(mMid.value, kMidCentre);
   const double treble = centred(mTreble.value, kTrebleCentre);
-  mToneStack.setPositions(treble, audioTaper(mBass.value), mid);
+  // The stack's bass pot stays at noon: the knob's bass is the active peak (see kBassHz).
+  mToneStack.setPositions(treble, audioTaper(0.5), mid);
   const double fsOs = mSampleRate * kOs;
   auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); }; // -1..+1
-  mToneBass.design(Biquad::Type::Peak, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
+  mToneBass.design(Biquad::Type::Peak, kBassHz, 0.8, kBassRangeDb * bipolar(mBass.value), fsOs);
   mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mid), fsOs);
   mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(treble), fsOs);
   const double pk = mPresence.value;

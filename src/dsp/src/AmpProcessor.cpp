@@ -23,7 +23,10 @@ constexpr double kMidPushDb = 3.0;
 // Stage 1 gain 2.5 -> 1.25 and the built-in boost +9 -> +3 dB (2026-11-24): with a hot humbucker
 // Gain 0 was a light overdrive, not clean (3% THD from -24 dBFS input; now from -9). The gain pot
 // takes the difference, so the cascade's character is unchanged (see kGainMinDb).
-constexpr double kStageGain[4] = {1.25, 7.0, 5.0, 3.0};
+// Stages 3-4: 5 / 3 -> 2 / 1.5 and a harder knee on stage 4 (2026-11-24, render "4-fewer-harder-
+// stages", picked by the user for more growl and rasp on open chords: the cascade compressed and
+// smoothed everything, "flat"). Fewer dB of soft saturation, one harder clip at the end.
+constexpr double kStageGain[4] = {1.25, 7.0, 2.0, 1.5};
 // Mostly symmetric (odd harmonics: tight, aggressive). Stage 1 used to be strongly asymmetric,
 // which under hot input shifted its operating point and sputtered like a blown speaker.
 constexpr double kStageBias[4] = {0.08, -0.12, 0.10, 0.30}; // last stage "cold": rasp and edge
@@ -41,7 +44,9 @@ constexpr double kFizzHz = 6500.0, kFizzQ = 0.6; // 2nd-order low-pass after the
 // clean: -50..+40.1 dB, k^0.39. (A 6 dB overall cut for hot humbuckers was tried the same day and
 // reverted: the humbucker had clipped in the audio interface; the Input knob and the interface
 // gain are for matching pickups, like on a real amp.)
-constexpr double kGainMinDb = -50.0, kGainMaxDb = 40.1, kGainTaper = 0.39;
+// Taper 0.39 -> 0.552 (2026-11-24, "for articulate distortion I turn it down to 3.5-4, even on the
+// Tele"): noon now gives what 3.75 gave, the ends are unchanged; presets converted (k' = k^0.7065).
+constexpr double kGainMinDb = -50.0, kGainMaxDb = 40.1, kGainTaper = 0.552;
 
 // Knob centres: the internal position each knob has at noon (0..1). The ends stay 0 and 1; the two
 // halves of the scale are linear. Noon on every knob = the voicing picked by ear on 2026-11-21
@@ -57,7 +62,10 @@ constexpr double kPresenceHz = 2800.0, kPresenceMinDb = -10.0, kPresenceNoonDb =
 
 // Active EQ stacked on the passive tone stack (±dB at the knob extremes, 0 dB at noon), so the
 // knobs are clearly audible even after the distortion compresses everything.
-constexpr double kBassHz = 120.0, kBassRangeDb = 11.0;
+// Bass: a peak at 180 Hz (2026-11-24; was a 120 Hz shelf that mostly moved 63 Hz, which a guitar
+// through a 4x12 hardly has: "I change it and hear almost nothing"). Knob 10 minus 0 on the Tele DI:
+// +19 dB at 125 Hz, +13 dB at 250 Hz (was +10 / +4).
+constexpr double kBassHz = 180.0, kBassRangeDb = 11.0;
 constexpr double kMidHz = 650.0, kMidQ = 0.8, kMidRangeDb = 10.0;
 constexpr double kTrebleHz = 2000.0, kTrebleRangeDb = 12.0; // widened 2026-11-21: "knobs barely audible"
 // Low-end "thump" after the distortion (output transformer / speaker interaction): the lows that
@@ -88,11 +96,12 @@ constexpr double kPedScoopHz = 700.0, kPedScoopQ = 0.8, kPedScoopDb = -4.0;
 
 // Clean make-up: at the bottom of the Gain knob the amp is clean and its level follows the pot, so
 // Gain 0 was ~27 dB below noon after the 2026-11-24 gain change. A make-up by pot gain (dB -> dB,
-// linear in between, 0 from -7.6 dB up) keeps Gain 0 about 6 dB below noon on the user's DI.
-constexpr double kCleanMakeup[][2] = {{-50.0, 20.8}, {-26.8, 5.3}, {-18.8, 2.7}, {-12.3, 1.2}, {-7.6, 0.0}};
+// linear in between) keeps Gain 0 about 6 dB below noon and the rest of the knob near noon's level
+// on the user's DI (re-derived for the lighter stages 3-4, 2026-11-24).
+constexpr double kCleanMakeup[][2] = {{-50.0, 31.8}, {-38.2, 23.3}, {-32.8, 18.2}, {-24.7, 11.1}, {-18.4, 6.8}, {-13.0, 4.4}, {-8.1, 2.8}, {-3.5, 2.0}, {5.2, 0.9}, {13.0, 0.0}};
 
 // Overall
-constexpr double kOutputTrim = 0.25; // brings the default setting to a sensible level
+constexpr double kOutputTrim = 0.354; // brings the default setting to a sensible level (+3 dB for the lighter stages 3-4)
 
 // Controls
 constexpr double kControlSmoothMs = 30.0;
@@ -103,6 +112,15 @@ double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
 
 // Audio-taper pot: resistance fraction for a knob position (≈10% at the midpoint).
 double audioTaper(double x) { return (std::pow(10.0, 2.0 * x) - 1.0) / 99.0; }
+
+// Hard-knee clipper around a bias point, with the bias's DC removed (unity slope near zero input
+// only when bias = 0; stage 4 is the last, so its gain is set by kStageGain[3]).
+double hardKnee(double u, double bias)
+{
+  const double v = u + bias, v2 = v * v;
+  const double offset = bias / std::sqrt(std::sqrt(1.0 + bias * bias * bias * bias));
+  return v / std::sqrt(std::sqrt(1.0 + v2 * v2)) - offset;
+}
 
 double gainKnobToLin(double k)
 {
@@ -185,8 +203,9 @@ double AmpProcessor::Preamp::process(double x, double gainLin)
   x = shaper[2].process(kStageGain[2] * midPush.process(x));
   x = miller[2].lowpass(couple[2].highpass(x));
 
-  // Stage 4, then a 2nd-order low-pass that removes the harshest fizz.
-  x = shaper[3].process(kStageGain[3] * x);
+  // Stage 4: a harder knee than the triode shaper, x / (1 + x^4)^(1/4) around the stage's bias, then a
+  // 2nd-order low-pass that removes the harshest fizz.
+  x = hardKnee(kStageGain[3] * x, kStageBias[3]);
   return fizz.process(couple[3].highpass(x));
 }
 
@@ -373,7 +392,7 @@ void AmpProcessor::updateControls()
   mToneStack.setPositions(treble, audioTaper(mBass.value), mid);
   const double fsOs = mSampleRate * kOs;
   auto bipolar = [](double pos) { return 2.0 * (pos - 0.5); }; // -1..+1
-  mToneBass.design(Biquad::Type::LowShelf, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
+  mToneBass.design(Biquad::Type::Peak, kBassHz, 0.7, kBassRangeDb * bipolar(mBass.value), fsOs);
   mToneMid.design(Biquad::Type::Peak, kMidHz, kMidQ, kMidRangeDb * bipolar(mid), fsOs);
   mToneTreble.design(Biquad::Type::HighShelf, kTrebleHz, 0.7, kTrebleRangeDb * bipolar(treble), fsOs);
   const double pk = mPresence.value;

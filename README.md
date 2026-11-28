@@ -36,7 +36,7 @@ Every [release](https://github.com/panasevychol/celestial-one/releases) lists SH
 
 ## Feedback
 
-Questions, ideas, or something you made with the plugins: [GitHub Discussions](https://github.com/panasevychol/celestial-one/discussions). Bugs: [Issues](https://github.com/panasevychol/celestial-one/issues), with your OS, DAW and plugin version.
+Questions, ideas, or something you made with the plugins: [GitHub Discussions](https://github.com/panasevychol/celestial-one/discussions). Bugs: post them in [Q&A](https://github.com/panasevychol/celestial-one/discussions/categories/q-a), with your OS, DAW and plugin version.
 
 ## Building from source
 
@@ -121,7 +121,7 @@ A release is a pushed tag `vMAJOR.MINOR.PATCH`: `.github/workflows/release.yml` 
 
 ## Contributing
 
-Issues and pull requests are welcome. A few rules keep the project free to share:
+Ideas and bug reports go to [Discussions](https://github.com/panasevychol/celestial-one/discussions). If you want to contribute code, start a discussion first. A few rules keep the project free to share:
 
 - Write DSP from papers and your own math; never copy code from GPL projects.
 - No third-party amp brand names, logos or model names in code, UI or docs.

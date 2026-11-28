@@ -64,6 +64,9 @@ code { font-size: .9em; background: var(--strip); padding: .1em .35em; border-ra
 /* Hero */
 .hero { text-align: center; padding: 72px 16px 40px; max-width: 900px; margin: 0 auto; }
 .maker { margin: 0; color: var(--dim); letter-spacing: .3em; text-transform: uppercase; font-size: 13px; }
+/* The brand links to the author's GitHub, but reads as plain text: no colour, a hairline underline on hover. */
+.maker a { color: inherit; text-decoration: none; transition: color .2s; }
+.maker a:hover, .maker a:focus-visible { color: var(--label); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 h1 {
   font: 400 clamp(56px, 12vw, 104px)/1.05 var(--display);
   margin: 8px 0 16px;

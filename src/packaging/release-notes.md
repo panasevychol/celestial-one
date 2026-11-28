@@ -1,4 +1,4 @@
-Free guitar and bass amp plugins by Oppy's: **Celestial One** (guitar) and **Celestial Bass** (bass).
+Free guitar and bass amp plugins by [Oppy's](https://github.com/panasevychol) (Oleh Panasevych): **Celestial One** (guitar) and **Celestial Bass** (bass).
 
 Website with sound demos: <https://panasevychol.github.io/celestial-one/>
 

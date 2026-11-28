@@ -178,14 +178,14 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 - **CI jobs** (`build.yml`):
   - `windows-latest`: build VST3 → tests → **pluginval** → the plugins as a zip artifact, or (release) an Inno Setup installer
   - `macos-latest`: build universal VST3 + AU → tests → **pluginval** + `auval` → ad-hoc signed plugins as a zip artifact, or (release) a `.pkg`
-- **Release** (`release.yml`): tag `vX.Y.Z` → `scripts/set-version.sh` from the tag → `build.yml` on both platforms → GitHub Release with both installers and `SHA256SUMS.txt` (not a prerelease, so `releases/latest/download/…` works). To test the installers without releasing, run Build by hand with "installers" ticked.
+- **Release** (`release.yml`): a release published on GitHub (new tag `vX.Y.Z`, the author's notes, optionally a discussion) → `scripts/set-version.sh` from the tag → `build.yml` on both platforms → both installers and `SHA256SUMS.txt` uploaded into that release, install notes appended. Published as a pre-release, `releases/latest/download/…` keeps serving the previous version while it builds; the workflow then makes it the latest. (Until 2026-11-28 a pushed tag created the release; a release made by hand then clashed with it.) To test the installers without releasing, run Build by hand with "installers" ticked.
 - <a id="versioning"></a>**Versioning** (decided 2026-11-28: the first release is **1.0.0**, not 0.1: the plugins are complete and their saved state is already treated as stable). Semantic versioning, with "compatible" meaning *a saved project sounds the same*:
   - **patch** (1.0.x): fixes, no audible change to existing settings;
   - **minor** (1.x): new features, presets or options; existing settings sound the same, or differ so little that the release notes call it out;
   - **major** (2.0): a deliberate re-voicing that changes how existing projects sound.
   Plugin IDs and the parameter order never change in any release (§8). The version lives in the tag; `scripts/set-version.sh` writes it into `config.h`, the plists and `src/CMakeLists.txt`.
 - **Website** (`pages.yml`): `site/` → GitHub Pages on pushes to `main` that touch it. Needs Settings → Pages → Source "GitHub Actions"
-- **CI triggers:** PR to `main` → Windows (plugins zip to try); manual run → chosen platforms, optionally installers; tag → both + Release; plain pushes → nothing. macOS is covered by local builds and the release, basics by the pre-commit hook. The repo is public, so runner minutes are free: macOS can join the PR matrix whenever wanted.
+- **CI triggers:** PR to `main` → Windows (plugins zip to try); manual run → chosen platforms, optionally installers; published release → both + installers into it; plain pushes → nothing. macOS is covered by local builds and the release, basics by the pre-commit hook. The repo is public, so runner minutes are free: macOS can join the PR matrix whenever wanted.
 - **Tests (every PR):** render a sine and a guitar DI through `dsp/`; assert no NaN/Inf, bounded output, silence in → silence out, same result at different buffer sizes, stable at 44.1/48/96 kHz.
 - **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. The site and the release notes explain the SmartScreen warning and macOS "Open Anyway" for the pkg; files a pkg installs are not quarantined. Later: free Windows signing through SignPath Foundation.
 
@@ -205,7 +205,7 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
 4. 🔄 **UI design (before any release):** the design in §5, drawn in code (vector), plus the built-in tuner (YIN pitch detection in `dsp/PitchDetector`, <1 cent on test tones) factory presets and saving user presets. *Checked in a DAW on macOS and Windows. Still to do: rename/delete user presets.*
    - Windows text/fonts: `src/<one|bass>/resources/main.rc` embeds the fonts as Win32 resources.
-5. 🔄 **Release:** ✅ installers (macOS `.pkg`, Windows Inno Setup), ✅ release workflow on `v*` tags, ✅ website (GitHub Pages), ✅ brand **Oppy's**, ✅ README with screenshots. ✅ repo public, ✅ CI cleaned up. Still to do: tag `v1.0.0`.
+5. 🔄 **Release:** ✅ installers (macOS `.pkg`, Windows Inno Setup), ✅ release workflow (on a published GitHub release), ✅ website (GitHub Pages), ✅ brand **Oppy's**, ✅ README with screenshots. ✅ repo public, ✅ CI cleaned up. Still to do: publish `v1.0.0` with its installers.
 
 **Later (in rough order)**
 - Voicing pass by ear on real DI recordings

@@ -94,10 +94,10 @@ git config core.hooksPath scripts/hooks
 
 ```bash
 scripts/package.sh macos build dist     # dist/CelestialOne-macOS.pkg (Windows: CelestialOne-Windows-Setup.exe, needs Inno Setup 6)
-scripts/set-version.sh 1.2.3            # write a version into both plugins (CI does this from the tag)
+scripts/set-version.sh 1.2.3            # write a version into both plugins (CI does this from the release tag)
 ```
 
-A release is a pushed tag `vMAJOR.MINOR.PATCH`: `.github/workflows/release.yml` writes the version from the tag, builds and validates both platforms, and publishes a GitHub Release with the installers and `SHA256SUMS.txt`.
+A release starts on GitHub: publish a release with a new tag `vMAJOR.MINOR.PATCH` (ideally as a pre-release, so the download links keep pointing at the previous version while it builds). `.github/workflows/release.yml` then writes the version from the tag, builds and validates both platforms, uploads the installers and `SHA256SUMS.txt` into that release, appends the install notes and makes it the latest release.
 
 ### Website
 

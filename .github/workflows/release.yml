@@ -1,16 +1,24 @@
 name: Release
 
-# Push a tag vMAJOR.MINOR.PATCH (e.g. v1.0.0) -> the version is written into both plugins, both
-# platforms are built, tested and validated, and a GitHub Release is published with the installers
-# and SHA256SUMS.txt. The asset names are stable (CelestialOne-macOS.pkg, CelestialOne-Windows-Setup.exe),
-# so the website links https://github.com/<repo>/releases/latest/download/<name>.
+# Publish a release on GitHub (Releases -> Draft a new release, new tag vMAJOR.MINOR.PATCH, your own
+# notes, optionally a discussion) -> the version is written into both plugins from the tag, both
+# platforms are built, tested and validated, and the installers + SHA256SUMS.txt are uploaded into
+# that release. The install notes (src/packaging/release-notes.md) are appended under your text.
+#
+# Tick "Set as a pre-release" when publishing: `releases/latest` then keeps pointing at the previous
+# release (whose files exist) while this one builds, and the workflow makes it the latest once its
+# files are uploaded. Tags with a "-" (v1.1.0-beta.1) stay pre-releases.
+#
+# The asset names are stable (CelestialOne-macOS.pkg, CelestialOne-Windows-Setup.exe), so the website
+# links https://github.com/<repo>/releases/latest/download/<name>.
 # To test the installers without releasing: Actions -> Build -> Run workflow, tick "installers".
+# If the upload step fails, fix the cause and use "Re-run failed jobs": it reuses the built installers.
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
@@ -19,14 +27,18 @@ jobs:
     with:
       platforms: both
       installers: true
-      version: ${{ github.ref_name }}
+      version: ${{ github.event.release.tag_name }}
 
   release:
-    name: GitHub Release
+    name: Upload to the release
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,12 +55,23 @@ jobs:
           sha256sum CelestialOne-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY"
-          --title "Celestial One ${GITHUB_REF_NAME#v}"
-          --notes-file src/packaging/release-notes.md
-          --generate-notes
+      - name: Upload installers
+        run: gh release upload "$TAG" dist/* --clobber
+
+      - name: Title and install notes
+        run: |
+          marker='<!-- celestial-install-notes -->'
+          gh release view "$TAG" --json body -q .body > body.md
+          if ! grep -qF "$marker" body.md; then
+            { [ -s body.md ] && { cat body.md; printf '\n\n---\n\n'; }
+              echo "$marker"
+              cat src/packaging/release-notes.md; } > notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          if [ -z "$(gh release view "$TAG" --json name -q .name)" ]; then
+            gh release edit "$TAG" --title "Celestial One ${TAG#v}"
+          fi
+
+      - name: Make it the latest release
+        if: github.event.release.prerelease && !contains(github.event.release.tag_name, '-')
+        run: gh release edit "$TAG" --prerelease=false --latest

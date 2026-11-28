@@ -3,7 +3,7 @@ name: Build
 # Builds, tests and validates both plugins (pluginval; auval on macOS).
 #   - PR to main      -> Windows; the built plugins are uploaded as an artifact (a zip) for testing
 #   - manual run      -> chosen platforms; tick "installers" to build the installers instead
-#   - from release.yml (tag v*) -> both platforms, installers
+#   - from release.yml (a published GitHub release) -> both platforms, installers
 # macOS is checked on PRs by local builds (and by the release); add it to the PR matrix if that changes.
 on:
   pull_request:

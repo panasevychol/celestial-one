@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes a release version into both plugins: config.h (PLUG_VERSION_STR / _HEX), the AU and
-# VST3 Info.plists, and the CMake project version (src/CMakeLists.txt). CI runs it with the version from the release tag (v1.2.3 -> 1.2.3).
+# VST3 Info.plists, and the CMake project version (src/CMakeLists.txt). CI runs it with the version from the release's tag (v1.2.3 -> 1.2.3).
 #
 #   scripts/set-version.sh 1.2.3       # rewrite the files
 #   scripts/set-version.sh --check     # print the version and fail if the files disagree

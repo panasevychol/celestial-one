@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- macOS installer (productbuild) for Celestial One and Celestial Bass. scripts/package.sh replaces
+     @VERSION@. Each plugin format is a separate, optional choice ("Customize" in the installer). -->
+<installer-gui-script minSpecVersion="2">
+  <title>Celestial One @VERSION@</title>
+  <organization>com.oppys</organization>
+  <welcome file="welcome.txt" mime-type="text/plain"/>
+  <license file="license.txt" mime-type="text/plain"/>
+  <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <os-version min="10.13"/>
+
+  <choices-outline>
+    <line choice="one">
+      <line choice="one.vst3"/>
+      <line choice="one.au"/>
+    </line>
+    <line choice="bass">
+      <line choice="bass.vst3"/>
+      <line choice="bass.au"/>
+    </line>
+  </choices-outline>
+
+  <choice id="one" title="Celestial One (guitar amp)"
+          description="Guitar amp head with a built-in cabinet."/>
+  <choice id="one.vst3" title="VST3" description="Installs CelestialOne.vst3 into /Library/Audio/Plug-Ins/VST3.">
+    <pkg-ref id="com.oppys.celestial.one.vst3"/>
+  </choice>
+  <choice id="one.au" title="Audio Unit" description="Installs CelestialOne.component into /Library/Audio/Plug-Ins/Components (Logic, GarageBand and other AU hosts).">
+    <pkg-ref id="com.oppys.celestial.one.au"/>
+  </choice>
+
+  <choice id="bass" title="Celestial Bass (bass amp)"
+          description="Bass amp head with a built-in pedal and cabinet."/>
+  <choice id="bass.vst3" title="VST3" description="Installs CelestialBass.vst3 into /Library/Audio/Plug-Ins/VST3.">
+    <pkg-ref id="com.oppys.celestial.bass.vst3"/>
+  </choice>
+  <choice id="bass.au" title="Audio Unit" description="Installs CelestialBass.component into /Library/Audio/Plug-Ins/Components (Logic, GarageBand and other AU hosts).">
+    <pkg-ref id="com.oppys.celestial.bass.au"/>
+  </choice>
+
+  <pkg-ref id="com.oppys.celestial.one.vst3" version="@VERSION@">one-vst3.pkg</pkg-ref>
+  <pkg-ref id="com.oppys.celestial.one.au" version="@VERSION@">one-au.pkg</pkg-ref>
+  <pkg-ref id="com.oppys.celestial.bass.vst3" version="@VERSION@">bass-vst3.pkg</pkg-ref>
+  <pkg-ref id="com.oppys.celestial.bass.au" version="@VERSION@">bass-au.pkg</pkg-ref>
+</installer-gui-script>

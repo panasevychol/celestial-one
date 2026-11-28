@@ -7,12 +7,13 @@
 // Display names, shown in DAWs. Spaces are fine for VST3/AU (iPlug2's "no spaces" note only
 // matters for its web targets). File/bundle names use BUNDLE_NAME below, without spaces.
 #define PLUG_NAME "Celestial Bass"
-// TODO: manufacturer name is provisional; revisit before v0.1.0 (e.g. a studio/brand name).
-// Unlike the IDs it can change later without breaking users' projects.
-// Also update the AU "name" ("<manufacturer>: <plugin>") in resources/CelestialBass-AU-Info.plist.
-#define PLUG_MFR "Oleh Panasevych"
-#define PLUG_VERSION_HEX 0x00000100
-#define PLUG_VERSION_STR "0.1.0"
+// Manufacturer: the brand "Oppy's" (2026-11-28; it can change later without breaking users'
+// projects, unlike the IDs). Also in the AU "name" ("<manufacturer>: <plugin>") in
+// resources/CelestialBass-AU-Info.plist. The copyright stays with the author.
+#define PLUG_MFR "Oppy's"
+// Version: set by scripts/set-version.sh (CI sets it from the release tag).
+#define PLUG_VERSION_HEX 0x00010000
+#define PLUG_VERSION_STR "1.0.0"
 #define PLUG_UNIQUE_ID 'Cel2'
 #define PLUG_MFR_ID 'COne'
 #define PLUG_URL_STR "https://github.com/panasevychol/celestial-one"

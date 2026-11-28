@@ -55,6 +55,8 @@ const IColor kGrillStrand(255, 0x7f, 0x83, 0x89);
 // Black-and-silver cloth (Grille::Pinstripe)
 const IColor kGrillBaseDark(255, 0x10, 0x10, 0x12);
 const IColor kGrillThread(255, 0xc8, 0xcc, 0xd2);
+// One-tone metal badge (Celestial Bass planet): silver frame and emblem on a charcoal field
+const IColor kBadgeField(255, 0x26, 0x27, 0x2a);
 } // namespace color
 
 // ---- fonts ---------------------------------------------------------------------------------

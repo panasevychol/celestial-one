@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Celestial One &amp; Celestial Bass — free amp plugins</title>
+  <meta name="description" content="Free, open-source guitar and bass amp plugins with a built-in cabinet. VST3 for Windows and macOS, Audio Unit on macOS. By Oppy's.">
+  <meta property="og:title" content="Celestial One & Celestial Bass">
+  <meta property="og:description" content="Free, open-source guitar and bass amp plugins. VST3 + AU, Windows and macOS.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#101318">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"></div>
+
+  <header class="hero">
+    <p class="maker"><a href="https://github.com/panasevychol" title="Oppy's is Oleh Panasevych on GitHub">Oppy's</a></p>
+    <h1>Celestial One</h1>
+    <p class="tagline">Two free amp plugins: one for guitar, one for bass.<br>Amp head, cabinet and tuner in one window. No sign-up, no catch.</p>
+
+    <div class="downloads" id="download">
+      <a class="btn" data-os="mac" href="https://github.com/panasevychol/celestial-one/releases/latest/download/CelestialOne-macOS.pkg">
+        <span class="btn-title">Download for macOS</span>
+        <span class="btn-sub">VST3 + AU · Apple Silicon &amp; Intel</span>
+      </a>
+      <a class="btn" data-os="win" href="https://github.com/panasevychol/celestial-one/releases/latest/download/CelestialOne-Windows-Setup.exe">
+        <span class="btn-title">Download for Windows</span>
+        <span class="btn-sub">VST3 · 64-bit</span>
+      </a>
+    </div>
+    <p class="release-line"><span id="version">Latest release</span> · <a href="https://github.com/panasevychol/celestial-one/releases">all releases &amp; checksums</a> · <a href="#install">install notes</a></p>
+  </header>
+
+  <main>
+    <section class="amps">
+      <article class="amp amp-one">
+        <div class="shot">
+          <img src="img/celestial-one.jpg" alt="Celestial One plugin window" loading="lazy" onerror="this.parentNode.classList.add('missing')">
+          <div class="shot-fallback" aria-hidden="true"><span>Celestial One</span></div>
+        </div>
+        <h2>Celestial One</h2>
+        <p class="kind">Guitar amp</p>
+        <p>From glassy cleans to tight high gain on one Gain knob. Bass, Mid, Treble and Presence shape it, Master sets how hard the power amp works. The <b>BOOST</b> switch puts a tight drive pedal in front for modern metal.</p>
+        <div class="tracks">
+          <button class="track" type="button" data-src="audio/one-clean.m4a" title="Clean: Clean Sparkle preset"><span class="play" aria-hidden="true"></span><span class="t-text"><span class="t-name">Clean</span><span class="t-sub">Clean Sparkle</span></span><span class="bar"><i></i></span></button>
+          <button class="track" type="button" data-src="audio/one-metal.m4a" title="Metal: High Gain preset, BOOST off"><span class="play" aria-hidden="true"></span><span class="t-text"><span class="t-name">Metal</span><span class="t-sub">High Gain</span></span><span class="bar"><i></i></span></button>
+        </div>
+      </article>
+
+      <article class="amp amp-bass">
+        <div class="shot">
+          <img src="img/celestial-bass.jpg" alt="Celestial Bass plugin window" loading="lazy" onerror="this.parentNode.classList.add('missing')">
+          <div class="shot-fallback" aria-hidden="true"><span>Celestial Bass</span></div>
+        </div>
+        <h2>Celestial Bass</h2>
+        <p class="kind">Bass amp</p>
+        <p>A round, clean bass amp that growls when you push it. With <b>BOOST</b> on, Gain drives a built-in pedal instead, and <b>Blend</b> keeps your clean low end under the dirt, so notes stay defined.</p>
+        <div class="tracks">
+          <button class="track" type="button" data-src="audio/bass-clean.m4a" title="Clean: Clean Round preset"><span class="play" aria-hidden="true"></span><span class="t-text"><span class="t-name">Clean</span><span class="t-sub">Clean Round</span></span><span class="bar"><i></i></span></button>
+          <button class="track" type="button" data-src="audio/bass-metal.m4a" title="Metal: Full Roar preset, BOOST on"><span class="play" aria-hidden="true"></span><span class="t-text"><span class="t-name">Metal</span><span class="t-sub">Full Roar + BOOST</span></span><span class="bar"><i></i></span></button>
+        </div>
+      </article>
+    </section>
+
+    <section class="features">
+      <h2>What's inside</h2>
+      <ul class="grid">
+        <li><h3>Amp + cabinet</h3><p>Preamp, tone stack, power amp and a built-in cabinet. Switch <b>CAB</b> off to use your own impulse responses.</p></li>
+        <li><h3>Zero latency</h3><p>No added delay, so it feels right when you monitor through it while recording.</p></li>
+        <li><h3>Tuner</h3><p>A built-in tuner, with a mute switch so you can tune silently between takes.</p></li>
+        <li><h3>Presets</h3><p>Factory presets to start from, plus your own presets saved as plain files.</p></li>
+        <li><h3>Input &amp; Output</h3><p>Match the input to your interface level, then set the output by the level meter.</p></li>
+        <li><h3>Free and open</h3><p>MIT licensed. The full source code is on GitHub: read it, build it, change it.</p></li>
+      </ul>
+    </section>
+
+    <section class="install" id="install">
+      <h2>Install</h2>
+      <div class="cols">
+        <div>
+          <h3>macOS</h3>
+          <ol>
+            <li>Open <code>CelestialOne-macOS.pkg</code>.</li>
+            <li>macOS will say it can't check the developer: the installer isn't notarized by Apple (that needs a paid developer account). Open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. On older macOS: right-click the file → <b>Open</b>.</li>
+            <li>Under <b>Customize</b>, pick the plugins and formats you want (VST3, Audio Unit).</li>
+            <li>Restart your DAW. Logic may need a rescan in <b>Settings → Plug-in Manager</b>.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Windows</h3>
+          <ol>
+            <li>Run <code>CelestialOne-Windows-Setup.exe</code>.</li>
+            <li>The installer isn't code-signed yet, so SmartScreen may say "Windows protected your PC". Click <b>More info → Run anyway</b>.</li>
+            <li>Choose the plugins. They go into the standard VST3 folder (<code>C:\Program Files\Common Files\VST3</code>).</li>
+            <li>Rescan plugins in your DAW. To uninstall, use <b>Settings → Apps</b>.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="note">Put the plugin on a mono track (or the left channel of a stereo one). Every download has a SHA-256 checksum on the <a href="https://github.com/panasevychol/celestial-one/releases">release page</a>.</p>
+    </section>
+
+    <section class="feedback">
+      <h2>Feedback</h2>
+      <p>Made something with it, found a bug, or have an idea? Tell us.</p>
+      <div class="links">
+        <a class="btn btn-small" href="https://github.com/panasevychol/celestial-one/discussions">Discussions</a>
+        <a class="btn btn-small btn-ghost" href="https://github.com/panasevychol/celestial-one/discussions/categories/q-a">Report a bug</a>
+        <a class="btn btn-small btn-ghost" href="https://github.com/panasevychol/celestial-one">Source code</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Celestial One and Celestial Bass by <a href="https://github.com/panasevychol">Oppy's</a> (Oleh Panasevych) · © 2026 · <a href="https://github.com/panasevychol/celestial-one/blob/main/LICENSE">MIT License</a></p>
+    <p class="small">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Unit is a trademark of Apple Inc.</p>
+  </footer>
+
+  <script>
+    // Highlight the download for the visitor's OS.
+    (function () {
+      var ua = navigator.userAgent, os = /Mac/.test(ua) ? 'mac' : /Win/.test(ua) ? 'win' : '';
+      document.querySelectorAll('.downloads .btn').forEach(function (b) {
+        if (b.dataset.os === os) b.classList.add('primary');
+      });
+      if (!os) document.querySelectorAll('.downloads .btn').forEach(function (b) { b.classList.add('primary'); });
+    })();
+
+    // Demo tracks: one shared player, one track at a time. Click the bar to seek.
+    (function () {
+      var audio = new Audio(), current = null;
+      audio.preload = 'none';
+      function setState(btn, playing) { btn.classList.toggle('playing', playing); btn.setAttribute('aria-pressed', playing); }
+      document.querySelectorAll('.track').forEach(function (btn) {
+        setState(btn, false);
+        btn.addEventListener('click', function (e) {
+          var bar = btn.querySelector('.bar');
+          if (current === btn && e.target.closest('.bar') && audio.duration) {
+            var r = bar.getBoundingClientRect();
+            audio.currentTime = audio.duration * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+            if (audio.paused) audio.play();
+            return;
+          }
+          if (current === btn) { audio.paused ? audio.play() : audio.pause(); return; }
+          if (current) { setState(current, false); current.querySelector('.bar i').style.width = '0'; }
+          current = btn; audio.src = btn.dataset.src; audio.play();
+        });
+      });
+      audio.addEventListener('play', function () { if (current) setState(current, true); });
+      audio.addEventListener('pause', function () { if (current) setState(current, false); });
+      audio.addEventListener('ended', function () { if (current) { setState(current, false); current.querySelector('.bar i').style.width = '0'; } });
+      audio.addEventListener('timeupdate', function () {
+        if (current && audio.duration) current.querySelector('.bar i').style.width = (100 * audio.currentTime / audio.duration) + '%';
+      });
+    })();
+
+    // Latest version from the GitHub API (works once the repository is public).
+    fetch('https://api.github.com/repos/panasevychol/celestial-one/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (rel && rel.tag_name) document.getElementById('version').textContent = 'Version ' + rel.tag_name.replace(/^v/, '');
+      })
+      .catch(function () {});
+  </script>
+</body>
+</html>

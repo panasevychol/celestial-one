@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>CelestialBass</string>
 	<key>CFBundleGetInfoString</key>
-	<string>CelestialBass v0.1.0 Copyright 2026 Oleh Panasevych</string>
+	<string>CelestialBass v1.0.0 Copyright 2026 Oleh Panasevych</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.CelestialOne.vst3.CelestialBass</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -17,11 +17,11 @@
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>1.0.0</string>
 	<key>CFBundleSignature</key>
 	<string>Cel2</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>1.0.0</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>LSMinimumSystemVersion</key>

@@ -12,7 +12,7 @@
 			<key>manufacturer</key>
 			<string>COne</string>
 			<key>name</key>
-			<string>Oleh Panasevych: Celestial One</string>
+			<string>Oppy's: Celestial One</string>
 			<key>sandboxSafe</key>
 			<true/>
 			<key>subtype</key>
@@ -20,17 +20,17 @@
 			<key>type</key>
 			<string>aufx</string>
 			<key>version</key>
-			<integer>256</integer>
+			<integer>65536</integer>
 		</dict>
 	</array>
 	<key>AudioUnit Version</key>
-	<string>0x00000100</string>
+	<string>0x00010000</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
 	<string>CelestialOne</string>
 	<key>CFBundleGetInfoString</key>
-	<string>CelestialOne v0.1.0 Copyright 2026 Oleh Panasevych</string>
+	<string>CelestialOne v1.0.0 Copyright 2026 Oleh Panasevych</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.CelestialOne.audiounit.CelestialOne</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -40,11 +40,11 @@
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>1.0.0</string>
 	<key>CFBundleSignature</key>
 	<string>Cel1</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>1.0.0</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>LSMinimumSystemVersion</key>

@@ -1,0 +1,54 @@
+name: Release
+
+# Push a tag vMAJOR.MINOR.PATCH (e.g. v1.0.0) -> the version is written into both plugins, both
+# platforms are built, tested and validated, and a GitHub Release is published with the installers
+# and SHA256SUMS.txt. The asset names are stable (CelestialOne-macOS.pkg, CelestialOne-Windows-Setup.exe),
+# so the website links https://github.com/<repo>/releases/latest/download/<name>.
+# To test the installers without releasing: Actions -> Build -> Run workflow, tick "installers".
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      platforms: both
+      installers: true
+      version: ${{ github.ref_name }}
+
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: src/packaging
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum CelestialOne-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
+          --title "Celestial One ${GITHUB_REF_NAME#v}"
+          --notes-file src/packaging/release-notes.md
+          --generate-notes

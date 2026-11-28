@@ -220,14 +220,16 @@ IText logoText(IGraphics& g, IRECT& bounds)
   return text;
 }
 
-// Ringed planet (Celestial Bass): the ring is drawn in two halves, the far one behind the disc.
+// Ringed planet (Celestial Bass), one-tone like a stamped metal badge: a silver disc and ring on
+// the charcoal field. The ring is drawn in two halves, the far one behind the disc; where the near
+// half crosses the disc, a field-coloured gap separates them (no shading, no colour).
 void drawPlanet(IGraphics& g, float cx, float cy, float s = 1.f)
 {
   const float kDiscR = 11.f * s, kRingA = 23.f * s, kRingB = 6.5f * s;
   constexpr float kTilt = -0.38f; // radians, right side up
   IStrokeOptions round;
   round.mCapOption = ELineCap::Round;
-  auto ringHalf = [&](bool front) {
+  auto ringHalf = [&](bool front, const IColor& colour, float width) {
     constexpr int kSteps = 24;
     for (int i = 0; i <= kSteps; ++i)
     {
@@ -240,26 +242,21 @@ void drawPlanet(IGraphics& g, float cx, float cy, float s = 1.f)
       else
         g.PathLineTo(px, py);
     }
-    g.PathStroke(color::kSilver, 2.2f * s, round);
+    g.PathStroke(colour, width, round);
   };
-  ringHalf(false);
-  g.FillCircle(color::kMoon, cx, cy, kDiscR);
-  // Night side: a panel-coloured disc offset to the lower left, clipped by the planet's outline.
-  g.FillCircle(color::kPanel.WithOpacity(0.35f), cx - 3.f * s, cy + 3.f * s, kDiscR - 2.f * s);
-  g.FillCircle(color::kMoon, cx + 2.f * s, cy - 2.f * s, kDiscR - 4.f * s);
-  ringHalf(true);
-  g.FillCircle(color::kStarBlue, cx + 17.f * s, cy - 15.f * s, 1.3f * s);
-  g.FillCircle(color::kStarPink, cx - 16.f * s, cy - 14.f * s, 1.2f * s);
-  g.FillCircle(color::kStarBlue, cx + 12.f * s, cy + 17.f * s, 1.f * s);
+  ringHalf(false, color::kSilver, 2.4f * s);
+  g.FillCircle(color::kSilver, cx, cy, kDiscR);
+  ringHalf(true, color::kBadgeField, 6.f * s);
+  ringHalf(true, color::kSilver, 2.4f * s);
 }
 
-// Round emblem: silver-rimmed dark disc with the planet; `s` scales it from the crest size.
+// Round emblem: a silver frame around a charcoal field with the silver planet; `s` scales it from
+// the crest size. One colour on one field, like a metal cabinet badge (2026-11-28).
 void drawPlanetEmblem(IGraphics& g, float cx, float cy, float r, float s)
 {
-  g.FillCircle(color::kPanel, cx, cy, r);
-  g.DrawCircle(color::kSilver, cx, cy, r, nullptr, 1.5f);
-  g.DrawCircle(color::kSilver.WithOpacity(0.45f), cx, cy, r - 5.f * s, nullptr, 1.f);
-  drawPlanet(g, cx, cy, s);
+  g.FillCircle(color::kSilver, cx, cy, r);
+  g.FillCircle(color::kBadgeField, cx, cy, r - 4.f * s);
+  drawPlanet(g, cx, cy, s * 1.1f);
 }
 
 // Round emblem with the crescent moon (Celestial One); `s` scales it from the crest size.

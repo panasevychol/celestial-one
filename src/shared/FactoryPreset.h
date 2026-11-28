@@ -6,4 +6,5 @@ struct FactoryPreset
 {
   const char* name;
   double input, gain, bass, mid, treble, presence, master, output;
+  double boost = -1.0; // BOOST switch: 0 / 1, or -1 = the plugin's default (Brand.h kBoostDefault)
 };

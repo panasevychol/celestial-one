@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace celestial;
@@ -415,6 +416,7 @@ void testParameterJumpsAreSmooth()
     {"input", [](AmpParams& p) { p.inputDb = Amp::kMaxInputDb; }},
     {"output", [](AmpParams& p) { p.outputDb = Amp::kMaxOutputDb; }},
     {"cab", [](AmpParams& p) { p.cabEnabled = false; }},
+    {"boost", [](AmpParams& p) { p.boost = Amp::kBoostDefault ? 0 : 1; }},
   };
   for (const Jump& j : jumps)
   {
@@ -450,6 +452,7 @@ void testBassGainAddsDistortionGradually()
   for (float g : {0.f, 0.5f, 1.f})
   {
     AmpParams p;
+    p.boost = 1; // the pedal
     p.gain = g;
     p.cabEnabled = false;
     const double d = thd(render<BassProcessor>(in, fs, p), fs, 330.0, in.size() / 2, in.size());
@@ -458,6 +461,7 @@ void testBassGainAddsDistortionGradually()
   }
   // Gain 0 (pedal bypassed) stays clean at a normal playing level, lows included.
   AmpParams clean;
+  clean.boost = 1;
   clean.gain = 0.f;
   clean.cabEnabled = false;
   for (double f : {55.0, 330.0})
@@ -466,6 +470,74 @@ void testBassGainAddsDistortionGradually()
     const double d0 = thd(render<BassProcessor>(played, fs, clean), fs, f, played.size() / 2, played.size());
     CHECK_MSG(d0 < 0.03, "gain 0, %g Hz: thd=%g", f, d0);
   }
+}
+
+void testBassAmpModeWhenBoostOff()
+{
+  // BOOST off: GAIN drives the amp itself. Distortion still rises with it, Gain 0 stays clean, and
+  // extreme settings stay finite and bounded.
+  const double fs = 48000.0;
+  const auto in = sine(fs, 330.0, 0.6, 0.05f);
+  double prev = -1;
+  for (float g : {0.f, 0.5f, 1.f})
+  {
+    AmpParams p;
+    p.boost = 0;
+    p.gain = g;
+    p.cabEnabled = false;
+    const double d = thd(render<BassProcessor>(in, fs, p), fs, 330.0, in.size() / 2, in.size());
+    CHECK_MSG(d > prev, "boost off, gain=%g thd=%g prev=%g", g, d, prev);
+    prev = d;
+  }
+  AmpParams clean;
+  clean.boost = 0;
+  clean.gain = 0.f;
+  clean.cabEnabled = false;
+  const auto played = sine(fs, 110.0, 0.6, 0.2f);
+  const double d0 = thd(render<BassProcessor>(played, fs, clean), fs, 110.0, played.size() / 2, played.size());
+  CHECK_MSG(d0 < 0.03, "boost off, gain 0: thd=%g", d0);
+
+  AmpParams hi;
+  hi.boost = 0;
+  hi.gain = hi.bass = hi.mid = hi.treble = hi.presence = hi.master = 1.f;
+  hi.inputDb = BassProcessor::kMaxInputDb;
+  hi.outputDb = BassProcessor::kMaxOutputDb;
+  const auto out = render<BassProcessor>(sine(fs, 55.0, 0.3, 2.0f), fs, hi, 128);
+  CHECK(allFinite(out));
+  CHECK_MSG(peak(out) < 16.f, "peak=%g", peak(out));
+}
+
+void testGuitarGainZeroIsClean()
+{
+  // A hot humbucker peaks near 0 dBFS: Gain 0 must stay clean at -10 dBFS (it was a light
+  // overdrive before 2026-11-24).
+  const double fs = 48000.0;
+  const auto in = sine(fs, 220.0, 0.5, 0.316f);
+  AmpParams p;
+  p.gain = 0.f;
+  p.cabEnabled = false;
+  const double d = thd(render<AmpProcessor>(in, fs, p), fs, 220.0, in.size() / 2, in.size());
+  CHECK_MSG(d < 0.03, "gain 0 at -10 dBFS: thd=%g", d);
+}
+
+void testGuitarBoost()
+{
+  // BOOST on puts the tight pedal in front of the amp: the low end into the amp is cut (less at
+  // 80 Hz relative to 1 kHz) and the level stays within a few dB of BOOST off.
+  const double fs = 48000.0;
+  auto levels = [&](int boost) {
+    AmpParams p;
+    p.boost = boost;
+    p.gain = 0.f;
+    p.cabEnabled = false;
+    const auto lo = render<AmpProcessor>(sine(fs, 80.0, 0.5, 0.02f), fs, p);
+    const auto hi = render<AmpProcessor>(sine(fs, 1000.0, 0.5, 0.02f), fs, p);
+    return std::make_pair(db(toneAmplitude(lo, fs, 80.0, lo.size() / 2, lo.size())),
+                          db(toneAmplitude(hi, fs, 1000.0, hi.size() / 2, hi.size())));
+  };
+  const auto off = levels(0), on = levels(1);
+  CHECK_MSG(on.first - on.second < off.first - off.second - 10.0, "80 Hz rel. 1 kHz: off %.1f dB, on %.1f dB",
+            off.first - off.second, on.first - on.second);
 }
 
 void testBassKeepsLowsWhenDriven()
@@ -477,6 +549,7 @@ void testBassKeepsLowsWhenDriven()
   for (float g : {0.7f, 1.f})
   {
     AmpParams p;
+    p.boost = 1; // the pedal
     p.gain = g;
     p.cabEnabled = false;
     const auto out = render<BassProcessor>(in, fs, p);
@@ -524,7 +597,8 @@ void testBassBlendKeepsTheFundamental()
     for (float b : {0.f, 0.25f, 0.5f, 0.75f, 1.f})
     {
       AmpParams p;
-      p.gain = g;
+      p.boost = 1; // the pedal
+    p.gain = g;
       p.presence = b; // Blend
       p.cabEnabled = false;
       const auto out = render<BassProcessor>(in, fs, p);
@@ -691,6 +765,9 @@ int main()
   testBassKeepsLowsWhenDriven();
   testBassToneControls();
   testBassBlendKeepsTheFundamental();
+  testBassAmpModeWhenBoostOff();
+  testGuitarBoost();
+  testGuitarGainZeroIsClean();
   testBassCabinetIrFollowsTarget();
   testConvolverMatchesDirectConvolution();
   testCabinetIrFollowsTarget();

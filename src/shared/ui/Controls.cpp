@@ -241,14 +241,91 @@ void ToggleSwitch::Draw(IGraphics& g)
 {
   drawBandText(g, mCentreX, mLabel.c_str());
 
+  // Chrome bat-handle toggle seen from the front: a double round polished washer (the outer one
+  // finely knurled, the inner one with a small notch at 12 o'clock), a large hole with the lever's chrome ball base inside, and a bat lever that widens
+  // towards its rounded end, pointing up (on) or down (off). Polished chrome: mostly bright, with
+  // hard dark bands (reflections) and sharp specular streaks. Light: upper left.
+  using namespace layout;
   const bool on = GetValue() > 0.5;
-  const float cx = mCentreX, cy = layout::kControlY;
-  const IRECT body(cx - 12.f, cy - 26.f, cx + 12.f, cy + 14.f);
-  g.FillRoundRect(color::kSwitchBody, body, 4.f);
-  g.DrawRoundRect(color::kSwitchFrame, body, 4.f, nullptr, 1.f);
-  const IRECT lever = on ? IRECT(cx - 7.f, cy - 22.f, cx + 7.f, cy - 6.f) : IRECT(cx - 7.f, cy - 6.f, cx + 7.f, cy + 10.f);
-  g.FillRoundRect(color::kLever, lever, 3.f);
-  g.FillCircle(on ? mLampColor : color::kLampOff, cx, cy + 23.f, 3.5f);
+  const float cx = mCentreX, cy = kControlY + kToggleOffsetY;
+  const float dir = on ? -1.f : 1.f;
+  const float R = kToggleWasherR;
+  const IColor chromeHi(255, 0xff, 0xff, 0xff), chromeLight(255, 0xe4, 0xe7, 0xeb), chromeMid(255, 0xa8, 0xad, 0xb4),
+    chromeDark(255, 0x55, 0x59, 0x60), chromeEdge(255, 0x2a, 0x2c, 0x30);
+
+  // Washer: bright polished ring.
+  g.FillCircle(COLOR_BLACK.WithOpacity(0.5f), cx + 1.5f, cy + 2.5f, R + 0.5f);
+  g.PathCircle(cx, cy, R);
+  g.PathFill(IPattern::CreateLinearGradient(cx - R, cy - R, cx + R, cy + R,
+                                            {{chromeHi, 0.f}, {chromeLight, 0.25f}, {chromeMid, 0.5f}, {chromeHi, 0.68f},
+                                             {chromeLight, 0.85f}, {chromeMid, 1.f}}));
+  g.DrawCircle(chromeEdge, cx, cy, R, nullptr, 1.f);
+  // Barely visible knurling on the outer washer's rim.
+  for (int k = 0; k < 48; ++k)
+  {
+    const float a = k * 7.5f * kDegToRad, sa = std::sin(a), ca = std::cos(a);
+    g.DrawLine((k % 2 ? COLOR_BLACK : COLOR_WHITE).WithOpacity(0.16f), cx + (R - 2.2f) * sa, cy - (R - 2.2f) * ca,
+               cx + (R - 0.6f) * sa, cy - (R - 0.6f) * ca, nullptr, 0.8f);
+  }
+  // Inner washer on top of it, with a small notch at 12 o'clock.
+  const float ri = R * kToggleInnerWasherRatio;
+  g.FillCircle(COLOR_BLACK.WithOpacity(0.35f), cx + 0.8f, cy + 1.2f, ri);
+  g.PathCircle(cx, cy, ri);
+  g.PathFill(IPattern::CreateLinearGradient(cx - ri, cy - ri, cx + ri, cy + ri,
+                                            {{chromeHi, 0.f}, {chromeLight, 0.3f}, {chromeMid, 0.55f}, {chromeHi, 0.75f},
+                                             {chromeMid, 1.f}}));
+  g.DrawCircle(chromeEdge.WithOpacity(0.8f), cx, cy, ri, nullptr, 0.8f);
+  g.DrawCircle(COLOR_WHITE.WithOpacity(0.8f), cx, cy, ri - 1.f, nullptr, 0.6f);
+  g.DrawLine(chromeEdge, cx, cy - ri + 0.4f, cx, cy - ri + 2.8f, nullptr, 1.3f);
+  // Raised lip around the hole, lit from the opposite side (it faces inwards).
+  const float rl = R * kToggleHoleRatio + 1.6f;
+  g.PathCircle(cx, cy, rl);
+  g.PathFill(IPattern::CreateLinearGradient(cx - rl, cy - rl, cx + rl, cy + rl,
+                                            {{chromeMid, 0.f}, {chromeLight, 0.6f}, {chromeHi, 1.f}}));
+  // The hole, and the ball base of the lever inside it.
+  const float rh = R * kToggleHoleRatio;
+  g.PathCircle(cx, cy, rh);
+  g.PathFill(IPattern::CreateRadialGradient(cx, cy, rh, {{IColor(255, 0x0c, 0x0c, 0x0e), 0.f}, {IColor(255, 0x26, 0x27, 0x2a), 1.f}}));
+  const float rb = rh * 0.72f;
+  g.PathCircle(cx, cy, rb);
+  g.PathFill(IPattern::CreateRadialGradient(cx - rb * 0.35f, cy - rb * 0.4f, rb * 1.3f,
+                                            {{chromeHi, 0.f}, {chromeLight, 0.35f}, {chromeDark, 0.8f}, {chromeEdge, 1.f}}));
+
+  // Lever outline: half-width wB at the pivot, wT at the start of the rounded end.
+  const float len = kToggleLeverLen, wB = kToggleLeverBase, wT = kToggleLeverTip;
+  const float tipY = cy + dir * len, endY = tipY + dir * wT * 1.05f;
+  auto lever = [&](float dx, float dy) {
+    g.PathMoveTo(cx + dx - wB, cy + dy);
+    g.PathLineTo(cx + dx - wT, tipY + dy);
+    g.PathQuadraticBezierTo(cx + dx - wT, endY + dy, cx + dx, endY + dy);
+    g.PathQuadraticBezierTo(cx + dx + wT, endY + dy, cx + dx + wT, tipY + dy);
+    g.PathLineTo(cx + dx + wB, cy + dy);
+    g.PathClose();
+  };
+  lever(2.5f, 2.5f); // shadow on the panel
+  g.PathFill(COLOR_BLACK.WithOpacity(0.4f));
+  lever(0.f, 0.f);
+  g.PathFill(IPattern::CreateLinearGradient(cx - wT, cy, cx + wT, cy,
+                                            {{chromeDark, 0.f}, {chromeLight, 0.1f}, {chromeHi, 0.22f}, {chromeHi, 0.34f},
+                                             {chromeLight, 0.46f}, {chromeDark, 0.58f}, {chromeMid, 0.7f},
+                                             {chromeHi, 0.86f}, {chromeMid, 1.f}}));
+  lever(0.f, 0.f);
+  g.PathStroke(IColor(255, 0x2e, 0x30, 0x34), 0.8f);
+  // Specular streak along the lit side, and a glint on the rounded end.
+  IStrokeOptions roundCap;
+  roundCap.mCapOption = ELineCap::Round;
+  g.PathMoveTo(cx - wB * 0.4f, cy + dir * 3.f);
+  g.PathLineTo(cx - wT * 0.4f, tipY);
+  g.PathStroke(COLOR_WHITE, 1.4f, roundCap);
+  g.PathMoveTo(cx + wB * 0.55f, cy + dir * 4.f);
+  g.PathLineTo(cx + wT * 0.6f, tipY);
+  g.PathStroke(COLOR_WHITE.WithOpacity(0.6f), 0.8f, roundCap);
+  g.FillCircle(COLOR_WHITE, cx - wT * 0.35f, endY - dir * 2.2f, 1.5f);
+  // Glint on the ball where the lever leaves it.
+  g.FillCircle(COLOR_WHITE.WithOpacity(0.9f), cx - rb * 0.4f, cy - rb * 0.45f, 1.3f);
+
+  g.FillCircle(on ? mLampColor : color::kLampOff, cx, kControlY + kLampY, 3.5f);
+
 }
 
 // ---- LevelMeter ----------------------------------------------------------------------------
@@ -261,10 +338,9 @@ double nowSeconds()
 }
 } // namespace
 
-LevelMeter::LevelMeter(float centreX, std::function<float()> readPeak)
-: IControl(layout::controlRect(centreX, layout::kMeterHalfWidth + 6.f))
+LevelMeter::LevelMeter(const IRECT& bounds, std::function<float()> readPeak)
+: IControl(bounds)
 , mReadPeak(std::move(readPeak))
-, mCentreX(centreX)
 {
   mLastPoll = nowSeconds();
 }
@@ -298,27 +374,41 @@ void LevelMeter::OnMouseDown(float, float, const IMouseMod&)
   SetDirty(false);
 }
 
+namespace {
+void drawLamp(IGraphics& g, float x, float y, float r, const IColor& c, bool on)
+{
+  if (on)
+  {
+    g.FillCircle(c.WithOpacity(0.22f), x, y, r + 2.2f); // glow
+    g.FillCircle(c, x, y, r);
+    g.FillCircle(COLOR_WHITE.WithOpacity(0.55f), x - r * 0.35f, y - r * 0.35f, r * 0.35f);
+  }
+  else
+  {
+    g.FillCircle(IColor(255, 0x1c, 0x1d, 0x20), x, y, r);
+    g.FillCircle(COLOR_WHITE.WithOpacity(0.08f), x - r * 0.35f, y - r * 0.35f, r * 0.35f);
+  }
+  g.DrawCircle(IColor(255, 0x45, 0x48, 0x4e), x, y, r, nullptr, 0.8f);
+}
+} // namespace
+
 void LevelMeter::Draw(IGraphics& g)
 {
   using namespace layout;
-  drawBandText(g, mCentreX, "LEVEL");
+  // Recessed strip, like the preset field.
+  g.FillRoundRect(color::kStrip, mRECT, 3.f);
+  g.DrawRoundRect(color::kGroupLine, mRECT, 3.f, nullptr, 1.f);
 
-  const float cx = mCentreX, cy = kControlY;
-  const IRECT slot(cx - kMeterHalfWidth, cy - 26.f, cx + kMeterHalfWidth, cy + 14.f); // switch body height
-  g.FillRoundRect(color::kSwitchBody, slot, 3.f);
-  g.DrawRoundRect(color::kSwitchFrame, slot, 3.f, nullptr, 1.f);
-
-  const float top = slot.T + 3.f, bottom = slot.B - 3.f, gap = 1.f;
-  const float h = (bottom - top - gap * (kMeterSegments - 1)) / kMeterSegments;
+  const float y = mRECT.MH();
+  const float x0 = mRECT.L + kMeterPad, x1 = mRECT.R - kMeterPad;
+  const float pitch = (x1 - x0) / kMeterSegments; // kMeterSegments + 1 evenly spaced lamps
   for (int i = 0; i < kMeterSegments; ++i)
   {
-    const float y1 = bottom - i * (h + gap);
-    const IRECT seg(cx - kMeterHalfWidth + 3.f, y1 - h, cx + kMeterHalfWidth - 3.f, y1);
-    const IColor& on = kMeterDb[i] >= kMeterRedDb ? color::kLampRed
-                       : kMeterDb[i] >= kMeterAmberDb ? color::kLampAmber : color::kLampGreen;
-    g.FillRect(i < mLit ? on : color::kLampOff, seg);
+    const IColor& c = kMeterDb[i] >= kMeterRedDb ? color::kLampRed
+                      : kMeterDb[i] >= kMeterAmberDb ? color::kLampAmber : color::kLampGreen;
+    drawLamp(g, x0 + pitch * i, y, kMeterLampR, c, i < mLit);
   }
-  g.FillCircle(mClipShown ? color::kLampRed : color::kLampOff, cx, cy + 23.f, 3.5f);
+  drawLamp(g, x1, y, kMeterLampR, color::kLampRed, mClipShown); // the last lamp: clip
 }
 
 // ---- TunerDisplay --------------------------------------------------------------------------

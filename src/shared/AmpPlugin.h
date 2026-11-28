@@ -32,6 +32,7 @@ enum EParams
   kParamInput,
   kParamTuner,
   kParamTunerMute,
+  kParamBoost, // BOOST switch (2026-11-22). Bass: pedal vs amp overdrive. Guitar: not wired yet
   kNumParams
 };
 

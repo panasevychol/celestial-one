@@ -23,8 +23,8 @@ void initKnob(IParam* p, const char* name, float dspDefault)
 
 // Parameters a preset sets. The tuner switches are left alone so choosing a preset never
 // turns the tuner on or off.
-constexpr int kPresetParams[] = {kParamOutput, kParamGain,     kParamBass,   kParamMid, kParamTreble,
-                                 kParamPresence, kParamMaster, kParamCab,    kParamInput};
+constexpr int kPresetParams[] = {kParamOutput,   kParamGain,   kParamBass, kParamMid,   kParamTreble,
+                                 kParamPresence, kParamMaster, kParamCab,  kParamInput, kParamBoost};
 
 constexpr const char* kAmpGroup = "amp";
 constexpr const char* kTunerGroup = "tuner";
@@ -49,6 +49,7 @@ PLUG_CLASS_NAME::PLUG_CLASS_NAME(const InstanceInfo& info)
                                     celestial::brand::Processor::kMaxInputDb, 0.1, "dB");
   GetParam(kParamTuner)->InitBool("Tuner", false, "", 0, "", "Off", "On");
   GetParam(kParamTunerMute)->InitBool("Tuner Mute", true, "", 0, "", "Off", "On");
+  GetParam(kParamBoost)->InitBool("Boost", celestial::brand::kBoostDefault, "", 0, "", "Off", "On");
 
   // Factory presets (also listed in the DAW's preset/program menu).
   for (const FactoryPreset& preset : kFactoryPresets)
@@ -118,9 +119,10 @@ PLUG_CLASS_NAME::PLUG_CLASS_NAME(const InstanceInfo& info)
                              kTunerGroup);
 
     // Always visible.
+    pGraphics->AttachControl(new ToggleSwitch(layout::kBoostX, kParamBoost, "BOOST", color::kLampBoost));
     pGraphics->AttachControl(new ToggleSwitch(layout::kCabX, kParamCab, "CAB", color::kSilver));
     pGraphics->AttachControl(new ToggleSwitch(layout::kTunerX, kParamTuner, "TUNER", color::kLampGreen));
-    pGraphics->AttachControl(new LevelMeter(layout::kMeterX, [this] {
+    pGraphics->AttachControl(new LevelMeter(layout::kMeterRect, [this] {
       return mOutputPeak.exchange(0.f, std::memory_order_relaxed);
     }));
 
@@ -203,6 +205,7 @@ double PLUG_CLASS_NAME::PresetValue(const FactoryPreset& p, int paramIdx)
     case kParamInput: return p.input;
     case kParamTuner: return 0.0;
     case kParamTunerMute: return 1.0;
+    case kParamBoost: return p.boost >= 0.0 ? p.boost : (celestial::brand::kBoostDefault ? 1.0 : 0.0);
     default: return 0.0;
   }
 }
@@ -260,6 +263,7 @@ void PLUG_CLASS_NAME::UpdateDspParams()
   p.inputDb = static_cast<float>(GetParam(kParamInput)->Value());
   p.outputDb = static_cast<float>(GetParam(kParamOutput)->Value());
   p.cabEnabled = GetParam(kParamCab)->Bool();
+  p.boost = GetParam(kParamBoost)->Bool() ? 1 : 0;
   mAmp.setParams(p);
 }
 

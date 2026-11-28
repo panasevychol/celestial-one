@@ -1,0 +1,17 @@
+Celestial One and Celestial Bass: free guitar and bass amp plugins by Oppy's.
+
+This installs VST3 and Audio Unit plugins for macOS (Apple Silicon and Intel) into
+/Library/Audio/Plug-Ins. Click "Customize" on the next steps to choose which plugins and
+formats to install.
+
+After installing, restart your DAW or rescan plugins.
+
+Using the plugins: put one on a mono track (or the left channel of a stereo track). The first
+input channel is processed; the output is mono or dual-mono.
+
+To uninstall, delete the files from /Library/Audio/Plug-Ins/VST3 and
+/Library/Audio/Plug-Ins/Components (CelestialOne.vst3, CelestialBass.vst3,
+CelestialOne.component, CelestialBass.component).
+
+Website: https://panasevychol.github.io/celestial-one/
+Source code: https://github.com/panasevychol/celestial-one

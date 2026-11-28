@@ -6,7 +6,7 @@
 
 A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, shipped as a VST3 plugin.
 
-**Second plugin: Celestial Bass** (started 2026-11-21, user's decision): a bass amp in the same repository and the same zip, built from the same wrapper and UI code (§3b, §5b). Same controls, its own DSP, cab IR, colours and IDs.
+**Second plugin: Celestial Bass** (started 2026-11-21, user's decision): a bass amp in the same repository and the same installers, built from the same wrapper and UI code (§3b, §5b). Same controls, its own DSP, cab IR, colours and IDs.
 
 **Philosophy:** free to use, free to build. Minimal scope. **Ship something playable fast, then improve it.**
 
@@ -14,15 +14,16 @@ A free, open-source guitar amp emulator: **one amp head + a built-in cabinet**, 
 
 ## 2. First release (`v0.1.0`) — the minimum
 
-- **Windows x64:** VST3, shipped as a `.zip` with the `.vst3` bundle and a short README (where to copy it)
-- **macOS (universal: Apple Silicon + Intel):** VST3 + AU, shipped as a `.zip` with the bundles and a short README (where to copy them, how to clear the Gatekeeper quarantine)
-- Built-in tuner, 9 factory presets and user presets (see §5)
+- **Windows x64:** VST3, an Inno Setup installer `CelestialOne-Windows-Setup.exe` (both plugins, each optional; system or per-user VST3 folder)
+- **macOS (universal: Apple Silicon + Intel):** VST3 + AU, an installer `CelestialOne-macOS.pkg` (into `/Library/Audio/Plug-Ins`; each plugin and format is an optional choice). Ad-hoc signed, not notarized
+- Decided 2026-11-28: installers instead of zips, brand **Oppy's**, a GitHub Pages site (`site/`) with feedback through GitHub Discussions, SHA-256 checksums with each release
+- Built-in tuner, 8 factory presets and user presets (see §5)
 - Controls: `Input` (trim, ±12 dB), `Gain`, `Bass`, `Mid`, `Treble`, `Presence`, `Master`, `Output`
 - `CAB` on/off switch (off = for users with their own cab/IR)
 - Mono in, mono (dual-mono) out
 - Simple UI: knobs and a switch, basic styling. No custom artwork yet
 
-**Not in v0.1** (see §9 "Later"): installers, Linux build, notarization, standalone app, IR loading, a built-in noise gate (by design: use a separate plugin), full circuit-level modeling.
+**Not in v0.1** (see §9 "Later"): Linux build, notarization, standalone app, IR loading, a built-in noise gate (by design: use a separate plugin), full circuit-level modeling.
 
 ## 3. DSP (v0.1)
 
@@ -147,7 +148,7 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 - Revised with the user on 2026-11-21:
   - **Label bands: brushed silver metal** (vertical gradient, fine grain, bright top / dark bottom edge) with **black text**.
   - **Grille:** black cloth with fine silver threads (3 px checker of thread crossings) instead of the basket weave.
-  - **Cab badge:** the round planet emblem (same as the crest, smaller), near the top-left corner of the grille, instead of the name plate.
+  - **Cab badge:** the round planet emblem (same as the crest, smaller), near the top-left corner of the grille, instead of the name plate. Since 2026-11-28 it is **one-tone** like a stamped metal badge: a silver frame and a silver planet (disc + ring, no shading, no coloured stars) on a charcoal field (`color::kBadgeField`).
   - **Knobs** (after the user's reference photo, revised 2026-11-22): a round black base with a thick raised, square-ended **grip bar** across its whole diameter that turns with the value, a white line along the bar's pointer half; shadows and the sides showing below give height; no knurling.
 - **Proportions experiment (2026-11-22):** shorter head and taller cabinet. The sky above the controls is only about as tall as the preset field (`kHeadShift`, −56 px at first, −48 since 2026-11-22: "a tiny bit more" head, moves everything in the head below the panel top up), the logo is smaller (max 26 px, 30 px since 2026-11-22), the head crest is gone and only 30% of the stars are drawn (`kStarDensity`; the short sky looked crowded); the planet stays on the cabinet badge.
 - All of it is switched by constants in `src/bass/Brand.h` (`kBandMetallic`, `kGrille`, `kBadge`, `kKnobStyle`, `kCrest`, `kHeadShift`, `kLogoMaxSize`); Celestial One keeps its look.
@@ -169,13 +170,14 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 ## 7. Development and CI
 
 - Development happens on **macOS**: local builds install straight into `~/Library/Audio/Plug-Ins/` for testing in a DAW, plus `tools/render` for quick listening.
-- **CI jobs** (each produces a zip artifact):
-  - `windows-latest`: build VST3 → **pluginval** → zip
-  - `macos-latest`: build universal VST3 + AU → ad-hoc sign → **pluginval** + `auval` → zip
-  - Both zips are uploaded as build artifacts. On tag `v*`, they are attached to a GitHub Release.
-- **CI triggers, budget mode while the repo is private** (macOS minutes count x10, Windows x2): PR to `main` → Windows only; manual run → chosen platforms; tag `v*` → both + Release; plain pushes → nothing. macOS is covered by local builds, basics by the pre-commit hook. **After the repo goes public:** run both platforms on every push and PR (TODO in `build.yml`).
+- **CI jobs** (`build.yml`, each produces an installer artifact):
+  - `windows-latest`: build VST3 → **pluginval** → Inno Setup installer
+  - `macos-latest`: build universal VST3 + AU → **pluginval** + `auval` → ad-hoc sign → `.pkg`
+- **Release** (`release.yml`): tag `vX.Y.Z` → `scripts/set-version.sh` from the tag → `build.yml` on both platforms → GitHub Release with both installers and `SHA256SUMS.txt` (not a prerelease, so `releases/latest/download/…` works). Temporarily it also runs on PRs as a dry run (no release); remove that trigger once tested.
+- **Website** (`pages.yml`): `site/` → GitHub Pages on pushes to `main` that touch it. Needs Settings → Pages → Source "GitHub Actions", and a public repo (or a paid plan).
+- **CI triggers, budget mode while the repo is private** (macOS minutes count x10, Windows x2): PR to `main` → Windows only; manual run → chosen platforms; tag → both + Release; plain pushes → nothing. macOS is covered by local builds, basics by the pre-commit hook. **After the repo goes public:** run both platforms on every push and PR (TODO in `build.yml`).
 - **Tests (every PR):** render a sine and a guitar DI through `dsp/`; assert no NaN/Inf, bounded output, silence in → silence out, same result at different buffer sizes, stable at 44.1/48/96 kHz.
-- **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. README explains the SmartScreen warning and the macOS quarantine fix (`xattr -dr com.apple.quarantine <bundle>`).
+- **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. The site and the release notes explain the SmartScreen warning and macOS "Open Anyway" for the pkg; files a pkg installs are not quarantined. Later: free Windows signing through SignPath Foundation.
 
 ## 8. Real-time rules
 
@@ -198,7 +200,7 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 **Later (in rough order)**
 - Voicing pass by ear on real DI recordings
 - Cab IR (CC0/CC-BY only, attribution in the About screen). Candidate: **Jester's Brutal Pack** by Jester Dyne Productions (15 IRs, 4x12, 44.1/48 kHz, 24-bit). Its handbook (page 3) states CC0: redistribution allowed with no conditions; the website itself only says "free even for commercial use", so keep a copy of the handbook with the files. Tried in renders on 2026-11-21 (first 85 ms of each IR). Compared with our synthetic IR, the real ones carry much more 125–500 Hz body and less 2–4 kHz.
-- Installers (Windows `.exe`, macOS `.pkg`), macOS signing + notarization, Linux build, standalone app, CLAP
+- macOS signing + notarization, Windows signing (SignPath Foundation), Linux build, standalone app, CLAP
 - More accurate modeling: WDF triode stages (`chowdsp_wdf`), better power section, output transformer, comparison against ngspice
 
 ## 10. Open questions

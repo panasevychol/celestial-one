@@ -1,12 +1,17 @@
 # Celestial One
 
-Free, open-source amp plugins: **Celestial One** (guitar) and **Celestial Bass** (bass), each one amp head with a built-in cabinet. VST3 for Windows and macOS, plus Audio Unit on macOS. Both come in the same zip.
+Free, open-source amp plugins: **Celestial One** (guitar) and **Celestial Bass** (bass), each one amp head with a built-in cabinet. VST3 for Windows and macOS, plus Audio Unit on macOS. Made by **Oppy's**. Website: <https://panasevychol.github.io/celestial-one/>.
 
 > **Status:** first playable version: Input, Gain, Bass, Mid, Treble, Presence, Master, Output, a Cab switch, a built-in tuner, factory and user presets, with the custom amp-stack UI. Not released yet (see [docs/PROJECT.md](docs/PROJECT.md)).
 
 ## Download
 
-Builds come from CI as zip files: see the latest [GitHub Release](https://github.com/panasevychol/celestial-one/releases) or the artifacts of the latest **Build** workflow run. Each zip contains a `README.txt` with install steps.
+Installers for both plugins (pick which ones to install):
+
+- **macOS** (Apple Silicon + Intel, VST3 + AU): [`CelestialOne-macOS.pkg`](https://github.com/panasevychol/celestial-one/releases/latest/download/CelestialOne-macOS.pkg)
+- **Windows** (64-bit, VST3): [`CelestialOne-Windows-Setup.exe`](https://github.com/panasevychol/celestial-one/releases/latest/download/CelestialOne-Windows-Setup.exe)
+
+They are not notarized (macOS) or code-signed (Windows) yet, so the OS warns the first time: see the install notes on the [website](https://panasevychol.github.io/celestial-one/#install) or the [release page](https://github.com/panasevychol/celestial-one/releases), which also lists SHA-256 checksums.
 
 ## Building from source
 
@@ -60,11 +65,18 @@ Light pre-commit checks (whitespace/conflict markers, files over 1 MB, build out
 git config core.hooksPath scripts/hooks
 ```
 
-### Packaging
+### Installers and releases
 
 ```bash
-scripts/package.sh macos build dist     # or: windows
+scripts/package.sh macos build dist     # dist/CelestialOne-macOS.pkg (Windows: CelestialOne-Windows-Setup.exe, needs Inno Setup 6)
+scripts/set-version.sh 1.2.3            # write a version into both plugins (CI does this from the tag)
 ```
+
+A release is a pushed tag `vMAJOR.MINOR.PATCH`: `.github/workflows/release.yml` writes the version from the tag, builds and validates both platforms, and publishes a GitHub Release with the installers and `SHA256SUMS.txt`.
+
+### Website
+
+`site/` is a static page, published by `.github/workflows/pages.yml`. Preview it locally with `python3 -m http.server -d site 8000` and open <http://localhost:8000>. See [site/README.md](site/README.md).
 
 ## Project layout
 
@@ -76,8 +88,9 @@ scripts/package.sh macos build dist     # or: windows
 | `src/one/`, `src/bass/` | Per plugin: identity (`config.h`), look and DSP choice (`Brand.h`), factory presets, resources |
 | `src/tools/render/` | Offline WAV renderer |
 | `src/tests/` | DSP unit tests |
-| `src/packaging/` | Files that go into the release zips |
-| `scripts/` | SDK setup, packaging, git hooks |
+| `src/packaging/` | Installer definitions (macOS pkg, Windows Inno Setup), release notes, third-party notices |
+| `site/` | Website (GitHub Pages) |
+| `scripts/` | SDK setup, installers, version, git hooks |
 | `external/iPlug2/` | iPlug2 framework (git submodule) |
 
 ## License

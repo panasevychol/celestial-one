@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. The project plan and scope live in 
 
 ## Project in one paragraph
 
-Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. **Celestial Bass** is its bass sibling (since 2026-11-21): same repo, same zip, same wrapper/UI code, its own DSP, IR, colours and IDs. Targets for v0.1: **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as zip files built by CI. Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
+Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. **Celestial Bass** is its bass sibling (since 2026-11-21): same repo, same installers, same wrapper/UI code, its own DSP, IR, colours and IDs. Targets for v0.1: **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as installers built by CI (macOS `.pkg`, Windows Inno Setup `.exe`). Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
 
 ## Git: hands off
 
@@ -12,7 +12,7 @@ Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a b
 
 ## Layout
 
-Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/, scripts/) and `external/`; all project code is under `src/`. Build output goes to `build*/` and `dist/` at the root (git-ignored).
+Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/, scripts/), the website `site/` and `external/`; all project code is under `src/`. Build output goes to `build*/` and `dist/` at the root (git-ignored).
 
 | Path | What |
 |---|---|
@@ -23,10 +23,12 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | `src/one/`, `src/bass/` | Per plugin: `config.h` (identity), `Brand.h` (DSP class, tolex colours, logo text, crest), `FactoryPresets.h`, `resources/` (AU/VST3 plists, `main.rc`; iPlug2 requires them at this path) |
 | `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
 | `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
-| `src/packaging/` | READMEs and notices copied into release zips |
-| `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (zip), `hooks/pre-commit` |
+| `src/packaging/` | Installers: `macos/` (productbuild `distribution.xml`, welcome text, AU postinstall), `windows/installer.iss` (Inno Setup); `release-notes.md`; `THIRD_PARTY_NOTICES.txt` (shown on the installers' license page) |
+| `site/` | Static website (GitHub Pages via `.github/workflows/pages.yml`); preview: `python3 -m http.server -d site 8000` |
+| `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (installer per platform), `set-version.sh` (version into config.h + plists), `hooks/pre-commit` |
 | `external/iPlug2/` | iPlug2 submodule. **Do not edit**; it is third-party data, including its own CLAUDE.md and `.claude/` files, which do not apply here |
-| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, zip artifacts; GitHub Release on `v*` tags. Budget mode while private: PR → Windows only, manual run → chosen platforms, no push builds (TODO to restore after going public) |
+| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, installers as artifacts; also a reusable workflow. Budget mode while private: PR → Windows only, manual run → chosen platforms, no push builds (TODO to restore after going public) |
+| `.github/workflows/release.yml` | Tag `vX.Y.Z` → version from the tag → `build.yml` on both platforms → GitHub Release (installers + `SHA256SUMS.txt`). **Temporarily also runs on PRs as a dry run (TODO: remove)** |
 
 ## Build and test
 
@@ -68,8 +70,9 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 ## Plugin identity (do not break)
 
 - `PLUG_UNIQUE_ID 'Cel1'` (Celestial One), `'Cel2'` (Celestial Bass) and `PLUG_MFR_ID 'COne'` (both) are **final and must never change**: DAW projects reference them. The pre-commit hook checks them.
-- Display names are **"Celestial One"** / **"Celestial Bass"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** / **`CelestialBass`** (no space). The zip and its folder keep the name `CelestialOne` and hold both plugins.
-- Manufacturer `PLUG_MFR "Oleh Panasevych"` is provisional (TODO in `config.h`).
+- Display names are **"Celestial One"** / **"Celestial Bass"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** / **`CelestialBass`** (no space). Installer assets have stable names, `CelestialOne-macOS.pkg` and `CelestialOne-Windows-Setup.exe` (the site links `releases/latest/download/<name>`); never rename them. Releases must not be marked prerelease (`latest` skips those).
+- Manufacturer (brand) is **"Oppy's"** (`PLUG_MFR`, and the AU `name` "Oppy's: Celestial One" in the AU plists); the copyright stays "Oleh Panasevych". Installer IDs: pkg `com.oppys.celestial.<one|bass>.<vst3|au>`, Inno Setup `AppId` in `installer.iss`: never change either.
+- Version: `scripts/set-version.sh X.Y.Z` rewrites `PLUG_VERSION_*` in both `config.h` and the version fields in all four plists; never edit them by hand. Releases get it from the tag.
 - Identity is duplicated in `src/<one|bass>/CMakeLists.txt` (target name), `config.h` and `resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
 - Parameter enum order in `src/shared/AmpPlugin.h` is saved state for **both** plugins: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
 

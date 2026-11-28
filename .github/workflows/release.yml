@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag vMAJOR.MINOR.PATCH (e.g. v0.1.0) -> the version is written into both plugins, both
+# Push a tag vMAJOR.MINOR.PATCH (e.g. v1.0.0) -> the version is written into both plugins, both
 # platforms are built, tested and validated, and a GitHub Release is published with the installers
 # and SHA256SUMS.txt. The asset names are stable (CelestialOne-macOS.pkg, CelestialOne-Windows-Setup.exe),
 # so the website links https://github.com/<repo>/releases/latest/download/<name>.

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # Two plugins: Celestial One (guitar, one/) and Celestial Bass (bass/), sharing shared/ and dsp/.
 # Their identity lives in <plugin>/config.h and <plugin>/resources/*-Info.plist.
-project(CelestialOne VERSION 0.1.0 LANGUAGES C CXX)
+project(CelestialOne VERSION 1.0.0 LANGUAGES C CXX)
 
 # This file lives in src/; third-party code (external/) sits at the repository root.
 get_filename_component(CELESTIAL_REPO_ROOT "${PROJECT_SOURCE_DIR}/.." ABSOLUTE)

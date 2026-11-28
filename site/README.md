@@ -9,14 +9,14 @@ Preview locally:
 python3 -m http.server -d site 8000   # then open http://localhost:8000
 ```
 
-Screenshots: `img/celestial-one.jpg`, `img/celestial-bass.jpg`, the plugin window taken by the user
+Screenshots: `img/celestial-one.jpg`, `img/celestial-bass.jpg`, the plugin window, taken
 in a DAW (2026-11-28), scaled to 1100 px wide, JPEG quality 82 (`sips -s format jpeg -s formatOptions 82
 --resampleWidth 1100 in.png --out site/img/<name>.jpg`). Retake them after UI changes. If one is
 missing, its card shows a tolex-coloured panel with the plugin's name.
 
 Demos (`audio/`, AAC 160 kbps, mono), two per plugin, played by the small player in each card:
 
-| File | Source DI (the user's recordings) | Settings |
+| File | Source DI (the author's recordings) | Settings |
 |---|---|---|
 | `one-clean.m4a` | single-coil guitar (2026-11-21) | Clean Sparkle preset |
 | `one-metal.m4a` | humbucker, lowered input (2026-11-24) | Scooped Metal preset, BOOST off |

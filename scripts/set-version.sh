@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Writes a release version into both plugins: config.h (PLUG_VERSION_STR / _HEX) and the AU and
-# VST3 Info.plists. CI runs it with the version from the release tag (v1.2.3 -> 1.2.3).
+# Writes a release version into both plugins: config.h (PLUG_VERSION_STR / _HEX), the AU and
+# VST3 Info.plists, and the CMake project version (src/CMakeLists.txt). CI runs it with the version from the release tag (v1.2.3 -> 1.2.3).
 #
 #   scripts/set-version.sh 1.2.3       # rewrite the files
 #   scripts/set-version.sh --check     # print the version and fail if the files disagree
 #
-# The hex form is iPlug2's: major << 16 | minor << 8 | patch (0.1.0 -> 0x00000100 = 256), so each
+# The hex form is iPlug2's: major << 16 | minor << 8 | patch (1.0.0 -> 0x00010000 = 65536), so each
 # part must be 0..255 (major up to 65535).
 set -euo pipefail
 
@@ -63,6 +63,8 @@ for p in "${PLUGINS[@]}"; do
       "$plist"
   done
 done
+sed -i.bak -E "s/^(project\(CelestialOne VERSION )[0-9.]+/\1$VERSION/" "$ROOT/src/CMakeLists.txt"
+find "$ROOT/src" -maxdepth 1 -name 'CMakeLists.txt.bak' -delete
 find "$ROOT/src/one" "$ROOT/src/bass" -name '*.bak' -delete
 
 "$0" --check >/dev/null

@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. The project plan and scope live in 
 
 ## Project in one paragraph
 
-Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. **Celestial Bass** is its bass sibling (since 2026-11-21): same repo, same installers, same wrapper/UI code, its own DSP, IR, colours and IDs. Targets for v0.1: **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as installers built by CI (macOS `.pkg`, Windows Inno Setup `.exe`). Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
+Celestial One is a free, open-source (MIT) guitar amp plugin: one amp head + a built-in cabinet. **Celestial Bass** is its bass sibling (since 2026-11-21): same repo, same installers, same wrapper/UI code, its own DSP, IR, colours and IDs. Targets for v1.0 (the first release, decided 2026-11-28): **VST3 on Windows x64** and **VST3 + AU on macOS (universal)**, distributed as installers built by CI (macOS `.pkg`, Windows Inno Setup `.exe`). Priority is a playable result fast, then iteration. Keep scope minimal; anything outside docs/PROJECT.md §2 needs the user's OK.
 
 ## Git: hands off
 
@@ -72,7 +72,7 @@ There is no Windows machine here: Windows changes are verified only by CI. Say s
 - `PLUG_UNIQUE_ID 'Cel1'` (Celestial One), `'Cel2'` (Celestial Bass) and `PLUG_MFR_ID 'COne'` (both) are **final and must never change**: DAW projects reference them. The pre-commit hook checks them.
 - Display names are **"Celestial One"** / **"Celestial Bass"** (with a space, `PLUG_NAME`); file/bundle/target/class names are **`CelestialOne`** / **`CelestialBass`** (no space). Installer assets have stable names, `CelestialOne-macOS.pkg` and `CelestialOne-Windows-Setup.exe` (the site links `releases/latest/download/<name>`); never rename them. Releases must not be marked prerelease (`latest` skips those).
 - Manufacturer (brand) is **"Oppy's"** (`PLUG_MFR`, and the AU `name` "Oppy's: Celestial One" in the AU plists); the copyright stays "Oleh Panasevych". Installer IDs: pkg `com.oppys.celestial.<one|bass>.<vst3|au>`, Inno Setup `AppId` in `installer.iss`: never change either.
-- Version: `scripts/set-version.sh X.Y.Z` rewrites `PLUG_VERSION_*` in both `config.h` and the version fields in all four plists; never edit them by hand. Releases get it from the tag.
+- Version: `scripts/set-version.sh X.Y.Z` rewrites `PLUG_VERSION_*` in both `config.h`, the version fields in all four plists and `project(... VERSION)` in `src/CMakeLists.txt`; never edit them by hand. Releases get it from the tag. Semantic versioning where "compatible" means a saved project sounds the same (patch: no audible change; minor: features, existing settings unchanged or called out; major: re-voicing); see docs/PROJECT.md §7. Audible DSP changes therefore need a version decision: say so when reporting them.
 - Identity is duplicated in `src/<one|bass>/CMakeLists.txt` (target name), `config.h` and `resources/*-Info.plist` (iPlug2 requires it). Change all of them together.
 - Parameter enum order in `src/shared/AmpPlugin.h` is saved state for **both** plugins: **append only, never reorder or remove**. Prefix values with `kParam…` (bare names like `kOutput` clash with iPlug2).
 

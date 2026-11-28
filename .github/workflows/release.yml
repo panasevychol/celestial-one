@@ -4,14 +4,10 @@ name: Release
 # platforms are built, tested and validated, and a GitHub Release is published with the installers
 # and SHA256SUMS.txt. The asset names are stable (CelestialOne-macOS.pkg, CelestialOne-Windows-Setup.exe),
 # so the website links https://github.com/<repo>/releases/latest/download/<name>.
-#
-# TODO: remove the temporary `pull_request` trigger once the release build has been tested on a PR.
-# On a PR it is a dry run: everything except publishing (the installers stay as run artifacts).
+# To test the installers without releasing: Actions -> Build -> Run workflow, tick "installers".
 on:
   push:
     tags: ['v*']
-  pull_request: # TEMPORARY, see the TODO above
-    branches: [main]
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,7 +18,8 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       platforms: both
-      version: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+      installers: true
+      version: ${{ github.ref_name }}
 
   release:
     name: GitHub Release
@@ -46,15 +43,7 @@ jobs:
           sha256sum CelestialOne-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Dry-run artifacts (not a tag)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: CelestialOne-release-dry-run
-          path: dist/*
-
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: >

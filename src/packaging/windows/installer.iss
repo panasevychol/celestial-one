@@ -39,6 +39,12 @@ UninstallDisplayName=Celestial One and Celestial Bass
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; Art from the moon emblem, drawn by make-art.py (art/); one file per DPI scale, Setup picks the best.
+SetupIconFile=art\setup.ico
+UninstallDisplayIcon={uninstallexe}
+WizardImageFile=art\wizard-164x314.bmp,art\wizard-192x386.bmp,art\wizard-246x459.bmp,art\wizard-273x556.bmp,art\wizard-328x628.bmp
+WizardSmallImageFile=art\wizard-small-55x55.bmp,art\wizard-small-64x68.bmp,art\wizard-small-83x80.bmp,art\wizard-small-92x97.bmp,art\wizard-small-110x106.bmp,art\wizard-small-138x140.bmp
+WizardImageAlphaFormat=defined
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

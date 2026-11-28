@@ -2,13 +2,9 @@ name: Pages
 
 # Publishes site/ to GitHub Pages on pushes to main that touch it (or by hand).
 # One-time setup: repo Settings -> Pages -> Source: "GitHub Actions".
-# Pages on a private repository needs a paid plan; it works for free once the repo is public.
-#
-# TODO: remove `feature/release-prep` below (and from Settings -> Environments -> github-pages ->
-# Deployment branches) once the release-prep PR is merged. It lets the site be tried before merging.
 on:
   push:
-    branches: [main, feature/release-prep]
+    branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 

@@ -23,12 +23,13 @@ Repo root holds only service files (README, LICENSE, CLAUDE.md, docs/, .github/,
 | `src/one/`, `src/bass/` | Per plugin: `config.h` (identity), `Brand.h` (DSP class, tolex colours, logo text, crest), `FactoryPresets.h`, `resources/` (AU/VST3 plists, `main.rc`; iPlug2 requires them at this path) |
 | `src/tools/render/` | `celestial-render`: offline WAV → amp → WAV |
 | `src/tests/` | DSP unit tests (no framework, `CHECK` macro, run via CTest) |
-| `src/packaging/` | Installers: `macos/` (productbuild `distribution.xml`, welcome text, AU postinstall), `windows/installer.iss` (Inno Setup); `release-notes.md`; `THIRD_PARTY_NOTICES.txt` (shown on the installers' license page) |
+| `src/packaging/` | Installers: `macos/` (productbuild `distribution.xml`, welcome text, AU postinstall), `windows/installer.iss` (Inno Setup; icon and wizard pictures in `windows/art/`, drawn by `windows/make-art.py`); `release-notes.md`; `THIRD_PARTY_NOTICES.txt` (shown on the installers' license page) |
 | `site/` | Static website (GitHub Pages via `.github/workflows/pages.yml`); preview: `python3 -m http.server -d site 8000` |
 | `scripts/` | `setup-sdks.sh` (VST3 SDK download), `package.sh` (installer per platform), `set-version.sh` (version into config.h + plists), `hooks/pre-commit` |
 | `external/iPlug2/` | iPlug2 submodule. **Do not edit**; it is third-party data, including its own CLAUDE.md and `.claude/` files, which do not apply here |
-| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval, installers as artifacts; also a reusable workflow. Budget mode while private: PR → Windows only, manual run → chosen platforms, no push builds (TODO to restore after going public) |
-| `.github/workflows/release.yml` | Tag `vX.Y.Z` → version from the tag → `build.yml` on both platforms → GitHub Release (installers + `SHA256SUMS.txt`). **Temporarily also runs on PRs as a dry run (TODO: remove)** |
+| `.github/workflows/build.yml` | CI: build, tests, pluginval, auval; also a reusable workflow. PR → Windows, uploads the built plugins as a zip artifact; manual run → chosen platforms, optionally the installers; no push builds |
+| `.github/workflows/pages.yml` | `site/` → GitHub Pages on pushes to `main` |
+| `.github/workflows/release.yml` | Tag `vX.Y.Z` → version from the tag → `build.yml` on both platforms → GitHub Release (installers + `SHA256SUMS.txt`). To test installers without a release: run Build by hand with "installers" ticked |
 
 ## Build and test
 

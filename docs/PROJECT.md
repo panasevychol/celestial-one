@@ -175,17 +175,17 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 ## 7. Development and CI
 
 - Development happens on **macOS**: local builds install straight into `~/Library/Audio/Plug-Ins/` for testing in a DAW, plus `tools/render` for quick listening.
-- **CI jobs** (`build.yml`, each produces an installer artifact):
-  - `windows-latest`: build VST3 → **pluginval** → Inno Setup installer
-  - `macos-latest`: build universal VST3 + AU → **pluginval** + `auval` → ad-hoc sign → `.pkg`
-- **Release** (`release.yml`): tag `vX.Y.Z` → `scripts/set-version.sh` from the tag → `build.yml` on both platforms → GitHub Release with both installers and `SHA256SUMS.txt` (not a prerelease, so `releases/latest/download/…` works). Temporarily it also runs on PRs as a dry run (no release); remove that trigger once tested.
+- **CI jobs** (`build.yml`):
+  - `windows-latest`: build VST3 → tests → **pluginval** → the plugins as a zip artifact, or (release) an Inno Setup installer
+  - `macos-latest`: build universal VST3 + AU → tests → **pluginval** + `auval` → ad-hoc signed plugins as a zip artifact, or (release) a `.pkg`
+- **Release** (`release.yml`): tag `vX.Y.Z` → `scripts/set-version.sh` from the tag → `build.yml` on both platforms → GitHub Release with both installers and `SHA256SUMS.txt` (not a prerelease, so `releases/latest/download/…` works). To test the installers without releasing, run Build by hand with "installers" ticked.
 - <a id="versioning"></a>**Versioning** (decided 2026-11-28: the first release is **1.0.0**, not 0.1: the plugins are complete and their saved state is already treated as stable). Semantic versioning, with "compatible" meaning *a saved project sounds the same*:
   - **patch** (1.0.x): fixes, no audible change to existing settings;
   - **minor** (1.x): new features, presets or options; existing settings sound the same, or differ so little that the release notes call it out;
   - **major** (2.0): a deliberate re-voicing that changes how existing projects sound.
   Plugin IDs and the parameter order never change in any release (§8). The version lives in the tag; `scripts/set-version.sh` writes it into `config.h`, the plists and `src/CMakeLists.txt`.
-- **Website** (`pages.yml`): `site/` → GitHub Pages on pushes to `main` that touch it. Needs Settings → Pages → Source "GitHub Actions", and a public repo (or a paid plan).
-- **CI triggers, budget mode while the repo is private** (macOS minutes count x10, Windows x2): PR to `main` → Windows only; manual run → chosen platforms; tag → both + Release; plain pushes → nothing. macOS is covered by local builds, basics by the pre-commit hook. **After the repo goes public:** run both platforms on every push and PR (TODO in `build.yml`).
+- **Website** (`pages.yml`): `site/` → GitHub Pages on pushes to `main` that touch it. Needs Settings → Pages → Source "GitHub Actions"
+- **CI triggers:** PR to `main` → Windows (plugins zip to try); manual run → chosen platforms, optionally installers; tag → both + Release; plain pushes → nothing. macOS is covered by local builds and the release, basics by the pre-commit hook. The repo is public, so runner minutes are free: macOS can join the PR matrix whenever wanted.
 - **Tests (every PR):** render a sine and a guitar DI through `dsp/`; assert no NaN/Inf, bounded output, silence in → silence out, same result at different buffer sizes, stable at 44.1/48/96 kHz.
 - **Signing:** Windows unsigned; macOS ad-hoc signed only (required on Apple Silicon), no notarization. The site and the release notes explain the SmartScreen warning and macOS "Open Anyway" for the pkg; files a pkg installs are not quarantined. Later: free Windows signing through SignPath Foundation.
 
@@ -205,7 +205,7 @@ The same layout and controls as Celestial One (head with logo, crest and preset 
 3. ✅ **Plugin:** wire parameters, smoothing, basic UI, `CAB` switch. *(basic UI done; check in a DAW)*
 4. 🔄 **UI design (before any release):** the design in §5, drawn in code (vector), plus the built-in tuner (YIN pitch detection in `dsp/PitchDetector`, <1 cent on test tones) factory presets and saving user presets. *Checked in a DAW on macOS and Windows. Still to do: rename/delete user presets.*
    - Windows text/fonts: `src/<one|bass>/resources/main.rc` embeds the fonts as Win32 resources.
-5. 🔄 **Release:** ✅ installers (macOS `.pkg`, Windows Inno Setup), ✅ release workflow on `v*` tags, ✅ website (GitHub Pages), ✅ brand **Oppy's**, ✅ README with screenshots. Still to do: make the repo public, tag `v1.0.0`, restore full CI, drop the release workflow's temporary PR trigger.
+5. 🔄 **Release:** ✅ installers (macOS `.pkg`, Windows Inno Setup), ✅ release workflow on `v*` tags, ✅ website (GitHub Pages), ✅ brand **Oppy's**, ✅ README with screenshots. ✅ repo public, ✅ CI cleaned up. Still to do: tag `v1.0.0`.
 
 **Later (in rough order)**
 - Voicing pass by ear on real DI recordings

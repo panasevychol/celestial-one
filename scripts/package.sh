@@ -71,7 +71,7 @@ case "$PLATFORM" in
       [ -z "$ISCC" ] && [ -f "$candidate" ] && ISCC="$candidate"
     done
     if [ -z "$ISCC" ]; then
-      echo "Inno Setup 6 (ISCC.exe) not found; install it with: choco install innosetup" >&2
+      echo "Inno Setup 6.6+ (ISCC.exe) not found; install it with: choco upgrade innosetup" >&2
       exit 1
     fi
     win() { cygpath -w "$1"; }

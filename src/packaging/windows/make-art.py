@@ -4,8 +4,12 @@ cabinet, drawMoonEmblem in src/shared/ui/StackBackground.cpp; colours from src/s
 
 Writes into src/packaging/windows/art/ (committed; re-run after changing the emblem):
   setup.ico          installer and uninstaller icon (16..256 px)
-  wizard-*.bmp       left picture on the welcome/finish pages (one per DPI scale)
-  wizard-small-*.bmp emblem in the top right corner of the other pages (one per DPI scale)
+  wizard-large-*.png left picture on the welcome/finish pages (one per DPI scale)
+  wizard-small-*.png emblem in the top right corner of the other pages (one per DPI scale)
+
+Sizes are Inno Setup 6.6's image areas (topic_setup_wizardimagefile / ..smallimagefile in its
+help): Setup picks the file closest to the area and stretches it, so a file of the wrong shape
+comes out distorted and a smaller one blurry.
 
 Plain Python 3, no dependencies: every shape is a circle, ring or star polygon, rasterised with
 4x4 supersampling.
@@ -106,7 +110,7 @@ class Lcg:
 
 def wizard_picture(w, h):
     """Night sky with stars and the emblem; opaque."""
-    scale = w / 164.0
+    scale = w / 202.0
     c = Canvas(w, h)
     for y in range(h):
         t = y / (h - 1)
@@ -127,10 +131,10 @@ def wizard_picture(w, h):
     return c
 
 
-def wizard_small(w, h):
-    """Emblem on a transparent background."""
-    c = Canvas(w, h)
-    emblem(c, w / 2, h / 2, min(w, h) / 2 - 1)
+def wizard_small(n):
+    """Emblem on a transparent square, with a margin so it doesn't touch the header's edges."""
+    c = Canvas(n, n)
+    emblem(c, n / 2, n / 2, n * 0.40)
     return c
 
 
@@ -141,18 +145,6 @@ def icon_image(n):
 
 
 # ---- file formats ----------------------------------------------------------------------------
-
-def bmp32(c):
-    """32-bit BMP, bottom-up, straight (non-premultiplied) alpha: WizardImageAlphaFormat=defined."""
-    rows = []
-    data = c.rgba8()
-    for y in range(c.h - 1, -1, -1):
-        rows.append(b"".join(struct.pack("BBBB", p[2], p[1], p[0], p[3])
-                             for p in data[y * c.w:(y + 1) * c.w]))
-    pixels = b"".join(rows)
-    header = struct.pack("<IiiHHIIiiII", 40, c.w, c.h, 1, 32, 0, len(pixels), 2835, 2835, 0, 0)
-    return struct.pack("<2sIHHI", b"BM", 14 + len(header) + len(pixels), 0, 0, 14 + len(header)) + header + pixels
-
 
 def png(c):
     data = c.rgba8()
@@ -186,21 +178,24 @@ def ico(sizes):
     return out + b"".join(blob for _, blob in images)
 
 
-# Inno Setup's recommended sizes per DPI scale (100, 125, 150, 175, 200 %; 250 % would exceed the 1 MB pre-commit limit).
-WIZARD = [(164, 314), (192, 386), (246, 459), (273, 556), (328, 628)]
-WIZARD_SMALL = [(55, 55), (64, 68), (83, 80), (92, 97), (110, 106), (138, 140)]
+# Image areas per DPI scale: 100, 125, 150, 175, 200, 225, 250 %.
+WIZARD = [(202, 386), (269, 515), (336, 643), (403, 772), (430, 824), (498, 953), (534, 1022)]
+WIZARD_SMALL = [58, 77, 97, 116, 124, 143, 159]
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "setup.ico"), "wb") as f:
         f.write(ico([16, 20, 24, 32, 40, 48, 64, 128, 256]))
+    for name in os.listdir(OUT):
+        if name.startswith("wizard-"):
+            os.remove(os.path.join(OUT, name))
     for w, h in WIZARD:
-        with open(os.path.join(OUT, f"wizard-{w}x{h}.bmp"), "wb") as f:
-            f.write(bmp32(wizard_picture(w, h)))
-    for w, h in WIZARD_SMALL:
-        with open(os.path.join(OUT, f"wizard-small-{w}x{h}.bmp"), "wb") as f:
-            f.write(bmp32(wizard_small(w, h)))
+        with open(os.path.join(OUT, f"wizard-large-{w}x{h}.png"), "wb") as f:
+            f.write(png(wizard_picture(w, h)))
+    for n in WIZARD_SMALL:
+        with open(os.path.join(OUT, f"wizard-small-{n}.png"), "wb") as f:
+            f.write(png(wizard_small(n)))
 
 
 if __name__ == "__main__":

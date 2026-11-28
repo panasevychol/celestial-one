@@ -16,15 +16,16 @@ missing, its card shows a tolex-coloured panel with the plugin's name.
 
 Demos (`audio/`, AAC 160 kbps, mono), two per plugin, played by the small player in each card:
 
-| File | Source DI (the author's recordings) | Settings |
+| File | Source (the author's recordings, 2026-11-28) | Settings |
 |---|---|---|
-| `one-clean.m4a` | single-coil guitar (2026-11-21) | Clean Sparkle preset |
-| `one-metal.m4a` | humbucker, lowered input (2026-11-24) | Scooped Metal preset, BOOST off |
-| `bass-clean.m4a` | bass (2026-11-21) | Clean Round preset |
-| `bass-metal.m4a` | bass (2026-11-21) | Full Roar preset, BOOST on |
+| `one-clean.m4a` | guitar, clean part | Clean Sparkle preset |
+| `one-metal.m4a` | guitar, metal part | High Gain preset, BOOST off |
+| `bass-clean.m4a` | bass, clean part | Clean Round preset |
+| `bass-metal.m4a` | bass, metal part | Full Roar preset, BOOST on |
 
-Made with `celestial-render` (preset values passed as knob flags), cut to 20 s with a 1 s fade-out,
-RMS-matched to about -18 dBFS (peaks at most -1 dBFS), then
+Rendered by the author through the plugins in a DAW, then: silence at the start cut off (50 ms kept
+before the first note), trimmed to the same 23 s with a 1 s fade-out, RMS-matched to about -18 dBFS
+(peaks at most -1 dBFS), mono, and encoded with
 `afconvert -f m4af -d aac -b 160000 in.wav site/audio/<name>.m4a`. Re-render them after voicing changes.
 
 Download links point at `releases/latest/download/<name>`, so the asset names in

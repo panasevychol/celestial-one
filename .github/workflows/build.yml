@@ -85,8 +85,8 @@ jobs:
 
       - name: Install Inno Setup (Windows)
         if: inputs.installers && matrix.platform == 'windows'
-        run: |
-          [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress
+        # installer.iss needs 6.6+ (PNG wizard images); the runner's preinstalled copy may be older.
+        run: choco upgrade innosetup -y --no-progress
 
       - name: Configure (macOS)
         if: matrix.platform == 'macos'

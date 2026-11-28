@@ -23,9 +23,9 @@ Demos (`audio/`, AAC 160 kbps, mono), two per plugin, played by the small player
 | `bass-clean.m4a` | bass, clean part | Clean Round preset |
 | `bass-metal.m4a` | bass, metal part | Full Roar preset, BOOST on |
 
-Rendered by the author through the plugins in a DAW, then: silence at the start cut off (50 ms kept
-before the first note), trimmed to the same 23 s with a 1 s fade-out, RMS-matched to about -18 dBFS
-(peaks at most -1 dBFS), mono, and encoded with
+Recorded, rendered through the plugins in a DAW and trimmed to the same 14.5 s by the author; here
+only RMS-matched to about -18 dBFS (peaks at most -1 dBFS, which keeps the clean guitar a little
+quieter), made mono (both channels were identical) and encoded with
 `afconvert -f m4af -d aac -b 160000 in.wav site/audio/<name>.m4a`. Re-render them after voicing changes.
 
 Download links point at `releases/latest/download/<name>`, so the asset names in
